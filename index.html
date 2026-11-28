@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>早午餐和下午茶go!</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="web/style.css?v=20261128c">
+<link rel="stylesheet" href="web/style.css?v=20261128d">
 </head>
 <body>
 <header>
@@ -17,6 +17,13 @@
       <button data-cat="咖啡廳" title="只有飲料和甜點點心">☕ 咖啡廳（飲料＋甜點）</button>
       <button data-cat="連鎖店" title="星巴克、路易莎、85度C 這類連鎖品牌">🏪 連鎖店</button>
     </div>
+    <div class="row searchrow">
+      <input type="search" id="q" placeholder="搜尋店名或地址">
+      <button id="locate" type="button" title="定位">📍<span class="lbl"> 定位</span></button>
+      <button id="ftoggle" type="button" aria-expanded="false">⚙️ 篩選</button>
+      <button id="maptoggle" type="button">收起地圖</button>
+    </div>
+    <div id="morefilters">
     <div class="row">
       <select id="area" aria-label="地區"><option value="">全部地區</option></select>
       <select id="budget" aria-label="預算">
@@ -55,8 +62,7 @@
       <label hidden><input type="checkbox" id="nochain"> 不看連鎖店</label>
       <label><input type="checkbox" id="favonly"> 只看收藏 ♥</label>
       <label><input type="checkbox" id="hidevisited"> 隱藏去過的</label>
-      <input type="search" id="q" placeholder="搜尋店名或地址">
-      <button id="locate" type="button">📍 定位</button>
+    </div>
     </div>
   </div>
 </header>
@@ -75,6 +81,6 @@
   </section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="web/app.js?v=20261128c"></script>
+<script src="web/app.js?v=20261128d"></script>
 </body>
 </html>

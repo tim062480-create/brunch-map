@@ -252,6 +252,24 @@
     if (e.target.closest("a, summary, details")) return;
     const li = e.target.closest("li"); if (li) select(li.dataset.id, false);
   });
+  // 手機版：篩選區收合、地圖可以藏起來（2026-11-28 使用者反映手機上看不到店家）
+  $("#ftoggle").addEventListener("click", () => {
+    const open = document.querySelector("header").classList.toggle("fopen");
+    $("#ftoggle").setAttribute("aria-expanded", open);
+  });
+  $("#maptoggle").addEventListener("click", () => {
+    const hidden = document.body.classList.toggle("nomap");
+    $("#maptoggle").textContent = hidden ? "顯示地圖" : "收起地圖";
+    if (!hidden) setTimeout(() => { map.invalidateSize(); drawMarkers(); }, 50);
+  });
+  function updateFilterBadge() {
+    const n = ["#area", "#budget", "#fit"].filter((s) => $(s).value).length
+      + ["#open", "#favonly", "#hidevisited"].filter((s) => $(s).checked).length + state.feats.size;
+    $("#ftoggle").textContent = n ? `⚙️ 篩選（${n}）` : "⚙️ 篩選";
+    $("#ftoggle").classList.toggle("active", n > 0);
+  }
+  document.querySelector(".filters").addEventListener("change", updateFilterBadge);
+  $("#feats").addEventListener("click", () => setTimeout(updateFilterBadge, 0));
   $("#locate").addEventListener("click", () => {
     if (!navigator.geolocation) return alert("這個瀏覽器不支援定位");
     navigator.geolocation.getCurrentPosition((p) => {

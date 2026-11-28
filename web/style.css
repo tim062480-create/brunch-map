@@ -89,9 +89,36 @@ footer { color: var(--muted); font-size: 12px; margin-top: 16px; }
 
 
 /* 標題下的資料狀態 */
-.status { margin: 2px 0 6px; font-size: 12px; color: #666; line-height: 1.5; }
-.status b { color: #333; }
+.status { margin: 2px 0 6px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.status b { color: var(--ink); }
+
+/* 手機版（2026-11-28）：篩選收進「⚙️ 篩選」、類別橫向滑動、可以把地圖藏起來只看清單 */
+#ftoggle, #maptoggle { display: none; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer; white-space: nowrap; }
+#ftoggle.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+@media (max-width: 859px) {
+  body { font-size: 14px; }
+  header { padding: 6px 10px; max-height: 70vh; overflow-y: auto; flex: none; }
+  h1 { font-size: 16px; margin: 0; }
+  .status { margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #cats::-webkit-scrollbar { display: none; }
+  #cats button { flex: none; padding: 4px 10px; }
+  .searchrow { flex-wrap: nowrap !important; gap: 6px !important; }
+  .searchrow input[type=search] { flex: 1 1 auto; width: 0; padding: 6px 8px; }
+  #locate, #ftoggle, #maptoggle { display: inline-block; padding: 5px 9px; font-size: 13px; flex: none; }
+  #morefilters { display: none; }
+  header.fopen #morefilters { display: block; }
+  .chips.small { flex-wrap: wrap; }
+  #map { height: 36vh; min-height: 180px; flex: none; }
+  body.nomap #map { display: none; }
+  #side { padding-bottom: 80px; }  /* 留空間給 Netlify 免費版右下角的標誌 */
+  #count { margin: 6px 0; font-size: 13px; }
+  #list li { padding: 8px 10px; }
+  .thumb { width: 60px; height: 60px; }
+}
 
 
 .photo-link { margin: 4px 0 8px; }
 
+@media (max-width: 859px) { #locate .lbl { display: none; } }
