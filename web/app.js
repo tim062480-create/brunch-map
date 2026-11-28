@@ -18,7 +18,14 @@
   };
   const favs = store("brunch-fav"), visited = store("brunch-visited");
 
-  const map = L.map("map").setView([24.9, 121.65], 9);
+  // 打開時看宜蘭；最遠只能縮小到整個台灣，也不能拖出台灣（使用者 2026-11-28）
+  const YILAN = L.latLngBounds([24.40, 121.55], [24.92, 121.88]);
+  const TAIWAN = L.latLngBounds([21.85, 119.95], [25.35, 122.05]);
+  const map = L.map("map", { maxBounds: TAIWAN.pad(0.15), maxBoundsViscosity: 1 }).fitBounds(YILAN);
+  // 最小縮放＝剛好看得到整個台灣（依地圖大小算，手機和電腦不一樣）
+  const limitZoom = () => map.setMinZoom(map.getBoundsZoom(TAIWAN, false));
+  limitZoom();
+  window.addEventListener("resize", limitZoom);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19, attribution: "© OpenStreetMap",
   }).addTo(map);
@@ -260,7 +267,7 @@
   $("#maptoggle").addEventListener("click", () => {
     const hidden = document.body.classList.toggle("nomap");
     $("#maptoggle").textContent = hidden ? "顯示地圖" : "收起地圖";
-    if (!hidden) setTimeout(() => { map.invalidateSize(); drawMarkers(); }, 50);
+    if (!hidden) setTimeout(() => { map.invalidateSize(); limitZoom(); drawMarkers(); }, 50);
   });
   function updateFilterBadge() {
     const n = ["#area", "#budget", "#fit"].filter((s) => $(s).value).length
@@ -298,7 +305,7 @@
     for (const a of [...new Set(shops.map((s) => s.area))]) {
       $("#area").insertAdjacentHTML("beforeend", `<option value="${esc(a)}">${esc(a)}</option>`);
     }
-    render(); fit();
+    render(); // 不呼叫 fit()：一打開停在宜蘭，不要縮到同時包含台北
     setInterval(render, 5 * 60000); // 營業中狀態每 5 分鐘更新
   }).catch(() => { $("#count").textContent = "資料載入失敗：請用網址或本機伺服器打開，不要直接點 index.html。"; });
 })();
