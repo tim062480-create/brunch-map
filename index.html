@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>早午餐和下午茶go!</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="web/style.css?v=20261128c">
+</head>
+<body>
+<header>
+  <h1>早午餐和下午茶go!</h1>
+  <p id="status" class="status"></p>
+  <div class="filters">
+    <div class="chips" id="cats">
+      <button data-cat="早午餐" title="有正餐可以吃飽，通常也有飲料和甜點">🍳 早午餐（含下午茶）</button>
+      <button data-cat="咖啡廳" title="只有飲料和甜點點心">☕ 咖啡廳（飲料＋甜點）</button>
+      <button data-cat="連鎖店" title="星巴克、路易莎、85度C 這類連鎖品牌">🏪 連鎖店</button>
+    </div>
+    <div class="row">
+      <select id="area" aria-label="地區"><option value="">全部地區</option></select>
+      <select id="budget" aria-label="預算">
+        <option value="">不限預算</option>
+        <option value="200">每人 200 以下</option>
+        <option value="400">每人 400 以下</option>
+        <option value="600">每人 600 以下</option>
+      </select>
+      <select id="fit" aria-label="適合誰">
+        <option value="">適合誰都可以</option>
+        <option value="家庭">適合家庭</option>
+        <option value="朋友聚會">適合朋友聚會</option>
+        <option value="一個人">適合一個人</option>
+        <option value="約會">適合約會</option>
+      </select>
+      <select id="sort" aria-label="排序">
+        <option value="rec">推薦指數最高</option>
+        <option value="reviews">最多人評論（關注最多）</option>
+        <option value="near">離我最近</option>
+        <option value="rating">評分最高</option>
+        <option value="name">店名</option>
+      </select>
+    </div>
+    <div class="chips small" id="feats" aria-label="特色">
+      <button data-feat="可以帶狗">🐶 可帶狗</button>
+      <button data-feat="好停車">🅿️ 好停車</button>
+      <button data-feat="有 Wi-Fi">📶 Wi-Fi</button>
+      <button data-feat="有戶外座位">🌿 戶外座位</button>
+      <button data-feat="可訂位">📅 可訂位</button>
+      <button data-feat="有素食">🥗 有素食</button>
+      <button data-feat="咖啡受好評">☕ 咖啡受好評</button>
+      <button data-feat="甜點受好評">🍰 甜點受好評</button>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="open"> 現在營業中</label>
+      <label hidden><input type="checkbox" id="nochain"> 不看連鎖店</label>
+      <label><input type="checkbox" id="favonly"> 只看收藏 ♥</label>
+      <label><input type="checkbox" id="hidevisited"> 隱藏去過的</label>
+      <input type="search" id="q" placeholder="搜尋店名或地址">
+      <button id="locate" type="button">📍 定位</button>
+    </div>
+  </div>
+</header>
+<main>
+  <div id="map"></div>
+  <section id="side">
+    <p id="count"></p>
+    <ul id="list"></ul>
+    <footer>
+      <p>只顯示查證過的店：Google 地圖上有營業時間、沒有標示歇業，且「評論 → 最新」裡近 3 個月內有評論。沒列營業時間的店，要店家的 Facebook／IG 近 90 天有貼文才收。每家店都附查證日期和來源連結，出發前請再點連結確認。</p>
+      <p>類別分三種，一家店只屬於一種：早午餐（有正餐，通常也有飲料甜點）、咖啡廳（只有飲料和甜點）、連鎖店（星巴克、路易莎、85度C 這類品牌）。只開到中午 12 點前的早餐店不收。</p>
+      <p>地圖縮小時只顯示圓點（綠色營業中、灰色休息中、桃紅色是收藏），放大到街道才會顯示推薦指數。</p>
+      <p>推薦指數＝(評論數×Google 評分＋30×4.3)÷(評論數＋30)，評論少的店會往 4.3 拉。推薦理由和「適合誰」取自 Google 地圖簡介頁的標示，沒有標示就不顯示。照片請點各店的「在 Google 地圖看照片」。</p>
+      <p>目前收錄：宜蘭縣 12 個鄉鎮市，以及台北市大安區（試做，不完整）。</p>
+    </footer>
+  </section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="web/app.js?v=20261128c"></script>
+</body>
+</html>

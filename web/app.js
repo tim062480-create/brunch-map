@@ -1,0 +1,286 @@
+// 早午餐和下午茶go! 網頁程式：讀 data/processed/shops.json，畫地圖和清單，依條件篩選。
+// 沒有建置步驟。改了這個檔或 style.css，要一起改 index.html 裡的 ?v=日期。
+(() => {
+  const DAYS = "日一二三四五六"; // Date.getDay() 的順序
+  const $ = (s) => document.querySelector(s);
+  const state = { cats: new Set(), area: "", budget: 0, fit: "", sort: "rec", open: false, nochain: false, q: "", pos: null, sel: null };
+  let shops = [], markers = {};
+  state.feats = new Set(); state.favonly = false; state.hidevisited = false; state.limit = 60;
+  // 收藏和「去過了」只存在這台裝置的瀏覽器裡（localStorage），不會上傳
+  const store = (key) => {
+    let set;
+    try { set = new Set(JSON.parse(localStorage.getItem(key) || "[]")); } catch { set = new Set(); }
+    return {
+      has: (id) => set.has(id),
+      toggle: (id) => { set.has(id) ? set.delete(id) : set.add(id); try { localStorage.setItem(key, JSON.stringify([...set])); } catch {} },
+      size: () => set.size,
+    };
+  };
+  const favs = store("brunch-fav"), visited = store("brunch-visited");
+
+  const map = L.map("map").setView([24.9, 121.65], 9);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "© OpenStreetMap",
+  }).addTo(map);
+  const layer = L.layerGroup().addTo(map);
+  const dots = L.canvas({ padding: 0.3 });
+  let current = [];
+  let meMarker = null;
+
+  // 台灣時間的「星期幾、今天第幾分鐘」
+  function nowTW() {
+    const d = new Date(Date.now() + (new Date().getTimezoneOffset() + 480) * 60000);
+    return { day: d.getDay(), min: d.getHours() * 60 + d.getMinutes() };
+  }
+  // 回傳 {open, text}；跨午夜的時段記在前一天（關門時間超過 1440）
+  function openStatus(s) {
+    if (!Object.keys(s.open_hours).length) return { open: false, text: "營業時間未列" };
+    const { day, min } = nowTW();
+    const today = s.open_hours[DAYS[day]] || [], yest = s.open_hours[DAYS[(day + 6) % 7]] || [];
+    const hm = (m) => `${String(Math.floor((m % 1440) / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    // 剩不到一小時打烊、或一小時內開門，直接講還有幾分鐘
+    const openText = (left, c) => left <= 60
+      ? { open: true, soon: true, text: `快打烊了，還有 ${left} 分鐘（${hm(c)}）` }
+      : { open: true, text: `營業中，${hm(c)} 打烊` };
+    for (const [o, c] of yest) if (c > 1440 && min < c - 1440) return openText(c - 1440 - min, c);
+    for (const [o, c] of today) if (min >= o && min < c) return openText(c - min, c);
+    const next = today.find(([o]) => o > min);
+    if (next) return next[0] - min <= 60
+      ? { open: false, soon: true, text: `再 ${next[0] - min} 分鐘開門（${hm(next[0])}）` }
+      : { open: false, text: `休息中，今天 ${hm(next[0])} 開` };
+    for (let i = 1; i <= 7; i++) {
+      const sp = s.open_hours[DAYS[(day + i) % 7]] || [];
+      if (sp.length) return { open: false, text: `休息中，${i === 1 ? "明天" : "週" + DAYS[(day + i) % 7]} ${hm(sp[0][0])} 開` };
+    }
+    return { open: false, text: "休息中" };
+  }
+  function dist(a, b) { // 公里
+    const R = 6371, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const priceText = (s) => (s.price ? `每人約 $${s.price[0]}–${s.price[1]}` : "價位未列");
+  const ratingNum = (s) => parseFloat(s.rating) || 0;
+  // Google 評論則數（"4.8(1,366)" → 1366），代表多少人關注這家店
+  const reviewNum = (s) => +((s.rating || "").match(/\(([\d,]+)\)/) || [0, "0"])[1].replace(/,/g, "");
+  const MODES = [["driving", "🚗 開車"], ["two-wheeler", "🛵 機車"], ["bicycling", "🚲 腳踏車"], ["walking", "🚶 走路"]];
+
+  function filtered() {
+    const q = state.q.trim().toLowerCase();
+    let out = shops.filter((s) => {
+      if (state.cats.size && !s.cats.some((c) => state.cats.has(c))) return false;
+      if (state.area && s.area !== state.area) return false;
+      if (state.nochain && s.chain) return false;
+      if (state.fit && !(s.fit || []).includes(state.fit)) return false;
+      for (const f of state.feats) if (!(s.feat || []).includes(f)) return false;
+      if (state.favonly && !favs.has(s.id)) return false;
+      if (state.hidevisited && visited.has(s.id)) return false;
+      if (state.budget && !(s.price && s.price[0] < state.budget)) return false;
+      if (state.open && !openStatus(s).open) return false;
+      if (q && !(s.name + s.addr).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const sort = state.sort === "near" && !state.pos ? "rec" : state.sort;
+    if (state.pos) out.forEach((s) => (s._d = dist(state.pos, s)));
+    out.sort(sort === "near" ? (a, b) => a._d - b._d
+      : sort === "rec" ? (a, b) => (b.score || 0) - (a.score || 0) || ratingNum(b) - ratingNum(a)
+      : sort === "reviews" ? (a, b) => reviewNum(b) - reviewNum(a)
+      : sort === "rating" ? (a, b) => ratingNum(b) - ratingNum(a) || reviewNum(b) - reviewNum(a)
+      : (a, b) => a.name.localeCompare(b.name, "zh-Hant"));
+    return out;
+  }
+
+  function detailHTML(s) {
+    const { day } = nowTW();
+    const rows = "一二三四五六日".split("").map((d) => {
+      const sp = s.open_hours[d] || [];
+      const hm = (m) => `${String(Math.floor((m % 1440) / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+      const t = sp.length ? sp.map(([o, c]) => `${hm(o)}–${hm(c)}`).join("、") : "休息";
+      return `<tr class="${DAYS[day] === d ? "today" : ""}"><td>週${d}</td><td>${t}</td></tr>`;
+    }).join("");
+    const menu = (s.menu || []).map((m) => `<tr><td>${esc(m.item)}</td><td>$${esc(m.price)}</td></tr>`).join("");
+    const photo = s.img ? `<figure class="photo"><img src="${esc(s.img)}" alt="${esc(s.name)}的照片" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">
+        <figcaption>照片來源：<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google 地圖</a></figcaption></figure>`
+      // 公開版沒有照片（src/build_public.py 會拿掉），改放連結
+      : `<p class="photo-link"><a href="${esc(s.gmaps)}" target="_blank" rel="noopener">📷 在 Google 地圖看照片</a></p>`;
+    const rec = `<div class="rec">
+        <div class="rec-head">推薦指數 <b>${s.score != null ? s.score.toFixed(1) : "—"}</b> / 5${
+          s.score == null ? "（Google 地圖沒有評分）" : `　<span class="meta">Google 評分 ${esc(s.rating)}</span>`}</div>
+        ${s.score != null ? `<details><summary>推薦指數怎麼算的</summary><p class="about">
+          (評論數 × Google 評分 + 30 × 4.3) ÷ (評論數 + 30)<br>
+          這家店：(${reviewNum(s).toLocaleString()} × ${ratingNum(s)} + 129) ÷ (${reviewNum(s).toLocaleString()} + 30) = <b>${s.score.toFixed(1)}</b><br>
+          意思是先假設每家店都有 30 則 4.3 星的評論，再加上它真正的評論。評論很少的店分數會靠近 4.3，評論越多越接近它自己的 Google 評分，避免只有幾則五星的店排在最前面。</p></details>` : ""}
+        ${s.review ? `<p class="review">💬 ${esc(s.review)}</p>` : ""}
+        ${(s.topics || []).length ? `<div class="meta">評論常提到：${s.topics.map(([t, n]) => `<span class="tag">${esc(t)} ${n}</span>`).join("")}</div>` : ""}
+        ${s.review ? `<details><summary>這句評價怎麼來的</summary><p class="about">
+          評論數和評分來自 Google 地圖；「最近 N 則」是在評論頁按「最新」排序後讀的前 20 則左右，
+          看每則的星等和內容提到哪些面向（環境、餐點、咖啡飲品、甜點、服務、價格、等候）：4–5 星裡提到的算稱讚、1–2 星裡提到的算不滿意。
+          「評論常提到」是 Google 自己整理的評論主題和則數。只記統計，不存評論原文。</p></details>` : ""}
+        ${(s.reasons || []).length ? `<ul class="reasons">${s.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+        <div>適合：${(s.fit || []).length ? s.fit.map((f) => `<span class="tag fit">${esc(f)}</span>`).join("") : '<span class="meta">Google 地圖沒有標示</span>'}</div>
+        ${(s.about || []).length ? `<details><summary>Google 地圖上的標示（${s.about.length} 項）</summary><p class="about">${s.about.map(esc).join("、")}</p></details>` : ""}
+      </div>`;
+    return `<div class="detail">
+      <div class="mine">
+        <button type="button" data-act="fav" class="${favs.has(s.id) ? "on" : ""}">${favs.has(s.id) ? "♥ 已收藏" : "♡ 收藏"}</button>
+        <button type="button" data-act="visited" class="${visited.has(s.id) ? "on" : ""}">${visited.has(s.id) ? "✓ 去過了" : "標記去過"}</button>
+      </div>
+      ${photo}${rec}
+      <div>${esc(s.addr)}${s.phone ? "　☎ " + esc(s.phone) : ""}</div>
+      <div><b>${priceText(s)}</b>${s.price ? "（Google 地圖上使用者回報的區間）" : ""}</div>
+      ${menu ? `<table>${menu}</table>` : ""}
+      ${Object.keys(s.open_hours).length ? `<table>${rows}</table>` : "<div><b>Google 地圖沒有列營業時間</b>，請點「官方頁面」確認。</div>"}
+      <div class="links">
+        <a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google 地圖（來源）</a>
+        ${s.web ? `<a href="${esc(s.web)}" target="_blank" rel="noopener">官方頁面</a>` : ""}
+      </div>
+      <div class="nav"><span class="meta">導航：</span>${MODES.map(([m, label]) =>
+        `<a class="navbtn" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}&destination_place_id=${esc(s.id)}&travelmode=${m}" target="_blank" rel="noopener">${label}</a>`).join("")}
+        ${s._d != null && state.pos ? `<span class="meta">直線距離 ${s._d < 1 ? Math.round(s._d * 1000) + " 公尺" : s._d.toFixed(1) + " 公里"}</span>` : ""}
+      </div>
+      <div class="verify">查證日期 ${esc(s.checked)}（對照 Google 地圖；最新評論約 ${s.newest_review_days} 天前）${
+        s.social && !s.social.na && s.social.days != null
+          ? `<br>${s.social.days <= 90 ? "✓ " : ""}${esc(s.social.src)} 最新貼文約 ${s.social.days} 天前（${esc(s.social.checked)} 查）` : ""}${
+        s.verify.length ? "<br>待確認：" + s.verify.map(esc).join("；") : ""}</div>
+    </div>`;
+  }
+
+  function render() {
+    const list = filtered();
+    $("#count").textContent = `符合條件 ${list.length} 家（共收錄 ${shops.length} 家）` +
+      (state.sort === "near" && !state.pos ? "　按「定位」可依距離排序" : "");
+    current = list;
+    drawMarkers();
+    // 清單一次只畫前 60 家，其餘按「顯示更多」；選中的店一定要在畫出來的範圍內
+    const selAt = list.findIndex((s) => s.id === state.sel);
+    if (selAt >= state.limit) state.limit = selAt + 10;
+    const more = list.length > state.limit
+      ? `<li class="more"><button type="button" data-act="more">顯示更多（還有 ${list.length - state.limit} 家）</button></li>` : "";
+    $("#list").innerHTML = list.slice(0, state.limit).map((s) => {
+      const st = openStatus(s);
+      const sel = state.sel === s.id;
+      const thumb = s.img && !sel ? `<img class="thumb" src="${esc(s.img.replace(/=w\d+-h\d+/, "=w160-h160"))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
+      return `<li data-id="${esc(s.id)}" class="${sel ? "sel" : ""}">
+        <div class="card">${thumb}<div class="card-body">
+        <div class="name">${favs.has(s.id) ? '<span class="heart">♥</span> ' : ""}${visited.has(s.id) ? '<span class="tag">去過</span>' : ""}${esc(s.name)}${s.score != null ? `<span class="score" title="推薦指數">${s.score.toFixed(1)}</span>` : ""}</div>
+        <div>${s.cats.map((c) => `<span class="tag">${c}</span>`).join("")}
+          <span class="${st.soon ? "soon" : st.open ? "open" : "closed"}">${st.text}</span></div>
+        <div class="meta">${esc(s.area.slice(3))}　★ ${esc(s.rating)}　${priceText(s)}${
+          s._d != null && state.pos ? "　" + (s._d < 1 ? Math.round(s._d * 1000) + " 公尺" : s._d.toFixed(1) + " 公里") : ""}</div>
+        ${(s.fit || []).length || (s.reasons || []).length ? `<div class="meta">${(s.fit || []).map((f) => `<span class="tag fit">${esc(f)}</span>`).join("")}${
+          esc((s.reasons || []).filter((r) => !r.startsWith("Google")).slice(0, 3).join("・"))}</div>` : ""}
+        ${s.review ? `<div class="meta review-short">💬 ${esc(s.review.split("；").slice(0, 2).join("；").replace(/。$/, ""))}</div>` : ""}
+        </div></div>
+        ${sel ? detailHTML(s) : ""}</li>`;
+    }).join("") + more;
+  }
+
+  // 地圖標記：縮小時只畫小圓點（畫在 canvas 上，幾百家也不卡）；放大到街道層級（zoom 15 以上）
+  // 才把畫面內的店換成寫著推薦指數的標籤。綠色是營業中，灰色是休息中，收藏的加 ♥。
+  function drawMarkers() {
+    layer.clearLayers(); markers = {};
+    const detail = map.getZoom() >= 15, box = map.getBounds().pad(0.15);
+    for (const s of current) {
+      const st = openStatus(s), cur = state.sel === s.id;
+      let m;
+      if (cur || (detail && box.contains([s.lat, s.lng]))) {
+        m = L.marker([s.lat, s.lng], {
+          icon: L.divIcon({
+            className: "", iconSize: [34, 20], iconAnchor: [17, 10],
+            html: `<div class="pin ${st.open ? "on" : "off"}${cur ? " cur" : ""}">${favs.has(s.id) ? "♥" : ""}${s.score != null ? s.score.toFixed(1) : "–"}</div>`,
+          }),
+          zIndexOffset: cur ? 1000 : Math.round((s.score || 0) * 10),
+        });
+      } else if (detail) {
+        continue; // 放大時畫面外的不畫，移動地圖會重畫
+      } else {
+        m = L.circleMarker([s.lat, s.lng], {
+          renderer: dots, radius: favs.has(s.id) ? 7 : 5, weight: 1, color: "#fff", fillOpacity: 0.9,
+          fillColor: favs.has(s.id) ? "#d6336c" : st.open ? "#2e7d4f" : "#8a8078",
+        });
+      }
+      m.addTo(layer).bindTooltip(s.name);
+      m.on("click", () => select(s.id, true));
+      markers[s.id] = m;
+    }
+  }
+  map.on("zoomend moveend", drawMarkers);
+
+  function select(id, scroll) {
+    state.sel = state.sel === id && !scroll ? null : id;
+    render();
+    const s = shops.find((x) => x.id === id);
+    if (state.sel && s) {
+      map.setView([s.lat, s.lng], Math.max(map.getZoom(), 16));
+      if (scroll) document.querySelector(`#list li[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }
+  function fit() {
+    const pts = filtered().map((s) => [s.lat, s.lng]);
+    if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
+  }
+
+  $("#cats").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const c = b.dataset.cat;
+    state.cats.has(c) ? state.cats.delete(c) : state.cats.add(c);
+    b.classList.toggle("on"); render(); fit();
+  });
+  $("#area").addEventListener("change", (e) => { state.area = e.target.value; render(); fit(); });
+  $("#budget").addEventListener("change", (e) => { state.budget = +e.target.value; render(); });
+  $("#fit").addEventListener("change", (e) => { state.fit = e.target.value; render(); fit(); });
+  $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
+  $("#open").addEventListener("change", (e) => { state.open = e.target.checked; render(); });
+  $("#nochain").addEventListener("change", (e) => { state.nochain = e.target.checked; render(); });
+  $("#q").addEventListener("input", (e) => { state.q = e.target.value; render(); });
+  $("#feats").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const f = b.dataset.feat;
+    state.feats.has(f) ? state.feats.delete(f) : state.feats.add(f);
+    b.classList.toggle("on"); render(); fit();
+  });
+  $("#favonly").addEventListener("change", (e) => { state.favonly = e.target.checked; render(); fit(); });
+  $("#hidevisited").addEventListener("change", (e) => { state.hidevisited = e.target.checked; render(); });
+  $("#list").addEventListener("click", (e) => {
+    const act = e.target.closest("button[data-act]");
+    if (act && act.dataset.act === "more") { state.limit += 60; render(); return; }
+    if (act) {
+      (act.dataset.act === "fav" ? favs : visited).toggle(act.closest("li").dataset.id);
+      render(); return;
+    }
+    if (e.target.closest("a, summary, details")) return;
+    const li = e.target.closest("li"); if (li) select(li.dataset.id, false);
+  });
+  $("#locate").addEventListener("click", () => {
+    if (!navigator.geolocation) return alert("這個瀏覽器不支援定位");
+    navigator.geolocation.getCurrentPosition((p) => {
+      state.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+      if (meMarker) meMarker.remove();
+      meMarker = L.marker([state.pos.lat, state.pos.lng]).addTo(map).bindTooltip("你在這裡");
+      state.sort = "near"; $("#sort").value = "near";
+      render(); map.setView([state.pos.lat, state.pos.lng], 15);
+    }, () => alert("拿不到定位，請確認有允許定位權限"));
+  });
+
+  fetch("data/processed/shops.json").then((r) => r.json()).then((d) => {
+    shops = d.shops;
+    // 標題下的資料狀態：最新查證日期、收錄家數（縣市 → 行政區）
+    const byCounty = {};
+    for (const s of shops) {
+      const c = s.area.slice(0, 3), town = s.area.slice(3);
+      (byCounty[c] = byCounty[c] || {})[town] = (byCounty[c][town] || 0) + 1;
+    }
+    const parts = Object.entries(byCounty).map(([c, towns]) => {
+      const n = Object.values(towns).reduce((a, b) => a + b, 0);
+      const t = Object.keys(towns).length === 1 ? Object.keys(towns)[0] : `${Object.keys(towns).length} 個鄉鎮市區`;
+      return `${c} ${n} 家（${t}）`;
+    });
+    $("#status").innerHTML = `最新更新：<b>${esc(d.updated || "")}</b>　已收錄 <b>${shops.length}</b> 家：${esc(parts.join("、"))}`;
+    for (const a of [...new Set(shops.map((s) => s.area))]) {
+      $("#area").insertAdjacentHTML("beforeend", `<option value="${esc(a)}">${esc(a)}</option>`);
+    }
+    render(); fit();
+    setInterval(render, 5 * 60000); // 營業中狀態每 5 分鐘更新
+  }).catch(() => { $("#count").textContent = "資料載入失敗：請用網址或本機伺服器打開，不要直接點 index.html。"; });
+})();
