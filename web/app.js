@@ -181,16 +181,48 @@
       + (state.open ? 1 : 0) + (state.favonly ? 1 : 0) + (state.hidevisited ? 1 : 0) + (state.minRating ? 1 : 0);
   }
 
-  // 常用：一點就套用一組條件並顯示結果（使用者 2026-11-28：「推薦我 50 家 4.5 星以上」這種）
-  const PRESETS = [
-    { label: "⭐ 推薦 50 家（4.5 星以上）", set: { minRating: 4.5, sort: "rec", cap: 50 } },
-    { label: "🔥 人氣 TOP 30（評論最多）", set: { sort: "reviews", cap: 30 } },
-    { label: "📍 附近營業中", set: { open: true, sort: "near", cap: 30 }, needPos: true },
-    { label: "💰 平價好店（每人 200 內、4.3 星以上）", set: { budget: 200, minRating: 4.3, sort: "rec", cap: 50 } },
-    { label: "👨‍👩‍👧 適合家庭（4.5 星以上）", set: { fit: "家庭", minRating: 4.5, sort: "rec", cap: 50 } },
-    { label: "🍰 甜點受好評", set: { feats: ["甜點受好評"], sort: "rec", cap: 50 } },
-    { label: "☕ 咖啡受好評", set: { feats: ["咖啡受好評"], sort: "rec", cap: 50 } },
-    { label: "🐶 可以帶狗", set: { feats: ["可以帶狗"], sort: "rec" } },
+  // 一句話搜尋（使用者 2026-11-28：「推薦我 50 家點心好吃的」這種提示詞，點一下或打進搜尋框就能找）。
+  // 把句子裡看得懂的字換成條件；一個都看不懂、或看起來是在找店名菜名，就照字面搜尋。
+  function parsePrompt(text) {
+    const t = text.replace(/\s+/g, "").toLowerCase();
+    const set = { feats: [], cats: [] };
+    let hit = 0;
+    const m = (re) => re.test(t);
+    const n = t.match(/(\d+)家/); if (n) { set.cap = Math.min(+n[1], 300); hit++; }
+    const r = t.match(/(\d(?:\.\d)?)(?:顆)?星以上/) || t.match(/(\d\.\d)星/); if (r) { set.minRating = +r[1]; hit++; }
+    if (m(/人氣|最多人|熱門|有名/)) { set.sort = "reviews"; hit++; }
+    if (m(/附近|離我|最近的|旁邊/)) { set.sort = "near"; set.needPos = true; hit++; }
+    if (m(/現在|營業中|有開|開著/)) { set.open = true; hit++; }
+    if (m(/甜點|點心|蛋糕|下午茶點/)) { set.feats.push("甜點受好評"); hit++; }
+    if (m(/咖啡好喝|咖啡好|咖啡受好評|好喝的咖啡/)) { set.feats.push("咖啡受好評"); hit++; }
+    if (m(/帶狗|寵物|毛小孩|狗狗/)) { set.feats.push("可以帶狗"); hit++; }
+    if (m(/停車/)) { set.feats.push("好停車"); hit++; }
+    if (m(/wi-?fi|網路|工作|讀書|辦公/)) { set.feats.push("有 Wi-Fi"); hit++; }
+    if (m(/戶外|露天/)) { set.feats.push("有戶外座位"); hit++; }
+    if (m(/素食|蔬食|吃素/)) { set.feats.push("有素食"); hit++; }
+    if (m(/訂位/)) { set.feats.push("可訂位"); hit++; }
+    if (m(/家庭|小孩|親子|帶小朋友|孩子/)) { set.fit = "家庭"; hit++; }
+    else if (m(/約會|情侶/)) { set.fit = "約會"; hit++; }
+    else if (m(/一個人|獨自|自己去/)) { set.fit = "一個人"; hit++; }
+    else if (m(/朋友|聚會|聚餐/)) { set.fit = "朋友聚會"; hit++; }
+    const b = t.match(/(\d{3})(?:元|塊)?(?:以內|以下|內)/);
+    if (b) { set.budget = +b[1] <= 200 ? 200 : +b[1] <= 400 ? 400 : 600; hit++; }
+    else if (m(/平價|便宜|小資/)) { set.budget = 200; hit++; }
+    if (m(/早午餐|brunch/)) { set.cats.push("早午餐"); hit++; }
+    if (m(/咖啡廳|咖啡店|cafe/)) { set.cats.push("咖啡廳"); hit++; }
+    if (m(/連鎖/)) { set.cats.push("連鎖店"); hit++; }
+    const area = [...new Set(shops.map((s) => s.area))].find((a) => t.includes(a.slice(3, -1)) || t.includes(a.slice(3)));
+    if (area) { set.area = area; hit++; }
+    if (m(/推薦|最好|評價高|好吃|好評/) && !set.sort) set.sort = "rec";
+    // 要像一句話（有推薦、幾家、幾星、附近、適合…）才當成條件；只打「甜點」這種單字，照字面找菜色
+    const sentence = m(/推薦|找|家|星|附近|適合|可以|有開|營業|以內|以下|平價|便宜|好吃|好喝|的店/);
+    return hit && sentence ? set : null;
+  }
+  const PROMPTS = [
+    "推薦我 50 家 4.5 星以上的店", "推薦我 50 家甜點好吃的", "推薦 30 家人氣最高的早午餐",
+    "附近現在有開的咖啡廳", "適合帶小孩的店 4.5 星以上", "可以帶狗的咖啡廳",
+    "平價早午餐 200 元以內", "可以用 Wi-Fi 工作的咖啡廳", "推薦 30 家咖啡好喝的店",
+    "有素食的早午餐", "羅東 4.5 星以上的早午餐", "礁溪適合約會的店",
   ];
 
   function render() {
@@ -353,7 +385,14 @@
   function applyPreset(p) {
     resetAll();
     const s = p.set;
-    if (s.minRating) { state.minRating = s.minRating; $("#minrating").value = String(s.minRating); }
+    for (const c of s.cats || []) {
+      state.cats.add(c); document.querySelector(`#cats button[data-cat="${c}"]`)?.classList.add("on");
+    }
+    if (s.area) { state.area = s.area; $("#area").value = s.area; }
+    if (s.minRating) {
+      state.minRating = s.minRating;
+      $("#minrating").value = [...$("#minrating").options].some((o) => o.value === String(s.minRating)) ? String(s.minRating) : "";
+    }
     if (s.budget) { state.budget = s.budget; $("#budget").value = String(s.budget); }
     if (s.fit) { state.fit = s.fit; $("#fit").value = s.fit; }
     if (s.open) { state.open = true; $("#open").checked = true; }
@@ -361,15 +400,33 @@
       state.feats.add(f); document.querySelector(`#feats button[data-feat="${f}"]`)?.classList.add("on");
     }
     state.sort = s.sort || "rec"; $("#sort").value = state.sort;
-    state.cap = s.cap || 0; state.preset = p.label.replace(/（.*）/, "");
-    if (p.needPos && !state.pos) locate(true);
+    state.cap = s.cap || 0; state.preset = p.label;
+    if (s.needPos && !state.pos) locate(true);
     showTab("search"); render(); setSheet("half"); fit();
   }
-  $("#presets").innerHTML = PRESETS.map((p, i) => `<button type="button" data-i="${i}">${esc(p.label)}</button>`).join("");
-  $("#presets").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) applyPreset(PRESETS[+b.dataset.i]); });
+  // 用一句話搜尋：看得懂就換成條件，看不懂回傳 false（照字面搜尋）
+  function runPrompt(text) {
+    const set = parsePrompt(text);
+    if (!set) return false;
+    applyPreset({ label: `「${text.trim()}」`, set });
+    $("#q").value = ""; $("#suggest").classList.add("hidden");
+    return true;
+  }
+  const promptChips = PROMPTS.map((p) => `<button type="button" data-p="${esc(p)}">${esc(p)}</button>`).join("");
+  $("#presets").innerHTML = promptChips;
+  $("#suggest").innerHTML = `<div class="sg-title">試試這樣搜</div>${promptChips}`;
+  const onPrompt = (e) => { const b = e.target.closest("button[data-p]"); if (b) runPrompt(b.dataset.p); };
+  $("#presets").addEventListener("click", onPrompt);
+  $("#suggest").addEventListener("mousedown", (e) => e.preventDefault()); // 點提示時不要先讓搜尋框失去焦點
+  $("#suggest").addEventListener("click", onPrompt);
+  // 搜尋框空著且點進去時，顯示提示詞
+  const toggleSuggest = () => $("#suggest").classList.toggle("hidden", document.activeElement !== $("#q") || !!$("#q").value.trim());
+  $("#q").addEventListener("focus", toggleSuggest);
+  $("#q").addEventListener("blur", () => setTimeout(toggleSuggest, 150));
+  $("#q").addEventListener("input", toggleSuggest);
   $("#quickrec").addEventListener("click", () => {
     if (state.preset && state.cap === 50 && state.minRating === 4.5) { resetAll(); render(); return; } // 再點一次取消
-    applyPreset(PRESETS[0]);
+    runPrompt("推薦我 50 家 4.5 星以上的店");
   });
   // 自己改設定時，常用的「前 N 家」限制取消（條件照使用者改的）
   $("#settings").addEventListener("change", () => { state.cap = 0; state.preset = ""; render(); });
@@ -383,7 +440,12 @@
     if (state.sel && searching()) { state.sel = null; render(); return; }
     state.sel = null; state.q = ""; $("#q").value = ""; setSheet("half"); render();
   });
-  $("#q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.target.blur(); if (searching()) fit(); } });
+  $("#q").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.target.blur();
+    if (runPrompt(e.target.value)) return; // 是一句話：換成條件
+    if (searching()) { setSheet("half"); fit(); }
+  });
 
   // 定位：一打開就詢問（使用者 2026-11-28）。人在台灣就把地圖移到附近，不在台灣就留在宜蘭
   function locate(move) {

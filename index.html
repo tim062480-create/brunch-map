@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>早午餐和下午茶go!</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="web/style.css?v=20261128k">
+<link rel="stylesheet" href="web/style.css?v=20261128l">
 </head>
 <body>
 <!-- 版面比照 Google 地圖 App（使用者 2026-11-28）：地圖佔滿畫面，上方浮著搜尋列和類別，
@@ -15,9 +15,10 @@
 <div id="topbar">
   <div class="searchbox">
     <span class="logo" aria-hidden="true">☕</span>
-    <input type="search" id="q" placeholder="搜尋店名、地址或菜色" aria-label="搜尋店名、地址或菜色">
+    <input type="search" id="q" placeholder="店名、菜色，或「推薦我 50 家甜點好吃的」" aria-label="搜尋" autocomplete="off">
     <button id="locate" type="button" title="回到我的位置" aria-label="回到我的位置">📍</button>
   </div>
+  <div id="suggest" class="hidden" aria-label="搜尋提示"></div>
   <div class="chips" id="cats">
     <button id="quickrec" type="button" title="推薦 50 家 4.5 星以上">⭐ 推薦 50 家</button>
     <button data-cat="早午餐" title="有正餐可以吃飽，通常也有飲料和甜點">🍳 早午餐</button>
@@ -40,11 +41,11 @@
 </section>
 
 <!-- 設定：篩選條件、排序、收藏，以及資料說明 -->
-<section id="settings" class="hidden" aria-label="設定">
+<section id="settings" class="hidden" aria-label="搜尋">
   <div class="settings-body">
     <h1>早午餐和下午茶go!</h1>
     <p id="status" class="status"></p>
-    <h2>常用（一點就搜）</h2>
+    <h2>試試這樣搜（點一下就找）</h2>
     <div class="chips presets" id="presets"></div>
     <h2>篩選</h2>
     <div class="row">
@@ -107,17 +108,18 @@
       <p>只顯示查證過的店：Google 地圖上有營業時間、沒有標示歇業，且「評論 → 最新」裡近 3 個月內有評論。每家店都附查證日期和來源連結，出發前請再點連結確認。</p>
       <p>類別分三種，一家店只屬於一種：早午餐（有正餐，通常也有飲料甜點）、咖啡廳（只有飲料和甜點）、連鎖店。只開到中午 12 點前的早餐店、純麵包蛋糕店、點心攤不收。</p>
       <p>地圖一打開只顯示畫面內評論最多的店；搜尋、選類別或篩選後才顯示全部符合的店。放大到街道才會顯示推薦指數。</p>
+      <p>搜尋框可以直接打一句話，例如「推薦我 50 家甜點好吃的」「附近現在有開的咖啡廳」「羅東 4.5 星以上早午餐」「可以帶狗的店」「200 元以內」，會自動換成對應的條件；打店名或菜名則照字面找。</p>
       <p>推薦指數＝(評論數×Google 評分＋30×4.3)÷(評論數＋30)，評論少的店會往 4.3 拉。推薦理由和「適合誰」取自 Google 地圖簡介頁的標示。照片請點各店的「在 Google 地圖看照片」。</p>
     </footer>
   </div>
 </section>
 
 <nav id="tabbar">
-  <button type="button" data-tab="search" class="on">🔍<span>搜尋</span></button>
-  <button type="button" data-tab="settings">⚙️<span>設定</span><b id="fbadge" hidden></b></button>
+  <button type="button" data-tab="search" class="on">🗺️<span>地圖</span></button>
+  <button type="button" data-tab="settings">🔍<span>搜尋</span><b id="fbadge" hidden></b></button>
 </nav>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="web/app.js?v=20261128k"></script>
+<script src="web/app.js?v=20261128l"></script>
 </body>
 </html>
