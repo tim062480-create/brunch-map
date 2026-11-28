@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>早午餐和下午茶go!</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="web/style.css?v=20261128i">
+<link rel="stylesheet" href="web/style.css?v=20261128j">
 </head>
 <body>
 <!-- 版面比照 Google 地圖 App（使用者 2026-11-28）：地圖佔滿畫面，上方浮著搜尋列和類別，
@@ -60,6 +60,8 @@
         <option value="約會">適合約會</option>
       </select>
     </div>
+    <details id="featbox">
+    <summary>特色（可帶狗、好停車、Wi-Fi…）<span id="featcount"></span></summary>
     <div class="chips small" id="feats" aria-label="特色">
       <button data-feat="可以帶狗">🐶 可帶狗</button>
       <button data-feat="好停車">🅿️ 好停車</button>
@@ -70,6 +72,7 @@
       <button data-feat="咖啡受好評">☕ 咖啡受好評</button>
       <button data-feat="甜點受好評">🍰 甜點受好評</button>
     </div>
+    </details>
     <div class="row checks">
       <label><input type="checkbox" id="open"> 現在營業中</label>
       <label><input type="checkbox" id="favonly"> 只看收藏 ♥</label>
@@ -105,6 +108,6 @@
 </nav>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="web/app.js?v=20261128i"></script>
+<script src="web/app.js?v=20261128j"></script>
 </body>
 </html>

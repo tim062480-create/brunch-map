@@ -191,6 +191,7 @@
     $("#sheet").classList.toggle("hidden", !list.length && !show);
     const n = filterCount();
     $("#fbadge").hidden = !n; $("#fbadge").textContent = n;
+    $("#featcount").textContent = state.feats.size ? `已選 ${state.feats.size} 個` : "";
     $("#quickopen").classList.toggle("on", state.open);
     current = show ? all : shops;
     drawMarkers();
