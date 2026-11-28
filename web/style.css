@@ -1,32 +1,98 @@
 :root {
   --bg: #fffaf3; --card: #fff; --ink: #2b2118; --muted: #7a6a5a;
   --line: #eadfce; --accent: #c8553d; --ok: #2e7d4f; --off: #9a8f84;
+  --tab-h: 58px; --badge-h: 0px;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #1d1915; --card: #2a241e; --ink: #f3ebe0; --muted: #b3a595;
           --line: #40372e; --accent: #f08a6e; --ok: #6fcf97; --off: #8a7f74; }
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
 body { font: 15px/1.5 system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
-       background: var(--bg); color: var(--ink); display: flex; flex-direction: column; }
-header { padding: 8px 12px; border-bottom: 1px solid var(--line); }
-h1 { font-size: 18px; margin: 0 0 6px; }
-.filters .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 6px; }
+       background: var(--bg); color: var(--ink); }
+body.has-badge { --badge-h: 64px; }  /* Netlify 免費版右下角的標誌 */
+button, select, input { font: inherit; color: inherit; }
+
+/* ── 版面（2026-11-28 改成比照 Google 地圖 App）：地圖佔滿，其他東西浮在上面 ── */
+#map { position: fixed; inset: 0 0 calc(var(--tab-h) + var(--badge-h)) 0; z-index: 0; }
+.leaflet-top.leaflet-left { top: 112px; }  /* 縮放按鈕讓開上方搜尋列 */
+
+#topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; padding: 10px 12px 0;
+  padding-top: max(10px, env(safe-area-inset-top)); pointer-events: none; }
+#topbar > * { pointer-events: auto; }
+.searchbox { display: flex; align-items: center; gap: 6px; background: var(--card); border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 4px 6px 4px 14px; max-width: 520px; }
+.searchbox .logo { font-size: 18px; }
+.searchbox input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 4px; font-size: 16px; outline: none; }
+#locate { border: 0; background: transparent; font-size: 18px; padding: 6px 8px; cursor: pointer; border-radius: 999px; }
+#cats { display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
+#cats::-webkit-scrollbar { display: none; }
+#cats button { flex: none; border: 0; background: var(--card); border-radius: 999px; padding: 6px 14px; cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0,0,0,.25); white-space: nowrap; }
+#cats button.on { background: var(--accent); color: #fff; }
+
+/* 下方店家清單（搜尋、篩選或點了地圖上的店才出現） */
+#sheet { position: fixed; left: 0; right: 0; bottom: calc(var(--tab-h) + var(--badge-h)); z-index: 1001;
+  height: 48vh; background: var(--bg); border-radius: 16px 16px 0 0; box-shadow: 0 -2px 12px rgba(0,0,0,.3);
+  display: flex; flex-direction: column; transition: height .2s; }
+#sheet.full { height: calc(100% - var(--tab-h) - var(--badge-h) - 70px); }
+#sheet.hidden { display: none; }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px 2px; position: relative; }
+.grip { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); width: 64px; height: 18px; border: 0;
+  background: transparent; cursor: pointer; }
+.grip::after { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto; }
+#count { flex: 1; margin: 18px 0 4px; color: var(--muted); font-size: 13px; }
+.x { border: 0; background: var(--card); border-radius: 999px; width: 32px; height: 32px; cursor: pointer; margin-top: 12px; }
+.sheet-body { flex: 1; overflow-y: auto; padding: 0 12px 12px; -webkit-overflow-scrolling: touch; }
+
+/* 設定分頁 */
+#settings { position: fixed; inset: 0 0 calc(var(--tab-h) + var(--badge-h)) 0; z-index: 1002; background: var(--bg);
+  overflow-y: auto; }
+#settings.hidden { display: none; }
+.settings-body { padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); max-width: 640px; margin: 0 auto; }
+#settings h1 { font-size: 20px; margin: 0; }
+#settings h2 { font-size: 15px; margin: 18px 0 6px; color: var(--muted); }
+#settings .row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 8px; }
+#settings select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+#settings .row button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+#settings .row button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.checks label { white-space: nowrap; }
+
+/* 底部分頁 */
+#tabbar { position: fixed; left: 0; right: 0; bottom: var(--badge-h); height: var(--tab-h); z-index: 1003;
+  display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+#tabbar button { flex: 1; border: 0; background: transparent; cursor: pointer; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; font-size: 18px; position: relative; color: var(--muted); }
+#tabbar button span { font-size: 12px; }
+#tabbar button.on { color: var(--accent); font-weight: 600; }
+#tabbar button.on::before { content: ""; position: absolute; top: 6px; width: 56px; height: 30px; border-radius: 15px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent); z-index: -1; }
+#fbadge { position: absolute; top: 6px; left: calc(50% + 10px); background: var(--accent); color: #fff; font-size: 11px;
+  border-radius: 999px; padding: 0 6px; line-height: 16px; }
+
+/* 電腦（寬螢幕）：清單改成左側面板 */
+@media (min-width: 860px) {
+  :root { --tab-h: 0px; }
+  #tabbar { left: 12px; right: auto; top: auto; bottom: calc(12px + var(--badge-h)); height: 48px; width: 220px;
+    border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.2); overflow: hidden; }
+  #tabbar button { flex-direction: row; gap: 6px; }
+  #tabbar button span { font-size: 14px; }
+  #sheet, #sheet.full { left: 12px; right: auto; top: 112px; bottom: calc(72px + var(--badge-h)); width: 420px; height: auto;
+    border-radius: 14px; }
+  .grip { display: none; }
+  #settings { left: 12px; right: auto; top: 12px; bottom: calc(72px + var(--badge-h)); width: 460px; border-radius: 14px;
+    box-shadow: 0 2px 12px rgba(0,0,0,.3); }
+  #map { inset: 0; }
+  .leaflet-top.leaflet-left { top: 70px; left: 548px; }  /* 讓開搜尋列和左側清單 */
+}
+
+/* ── 店家卡片和詳細內容 ── */
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chips button, #locate { border: 1px solid var(--line); background: var(--card); color: var(--ink);
-  border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer; }
-.chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-select, input[type=search] { font: inherit; padding: 5px 8px; border: 1px solid var(--line);
-  border-radius: 8px; background: var(--card); color: var(--ink); min-width: 0; }
-input[type=search] { flex: 1 1 140px; }
-label { white-space: nowrap; }
-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#map { height: 42vh; min-height: 220px; }
-#side { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
-#count { color: var(--muted); margin: 8px 0; }
+.chips.small button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 11px; font-size: 13px; cursor: pointer; }
+.chips.small button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 #list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-#list li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+#list li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; cursor: pointer; }
 #list li.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
 .name { font-weight: 600; }
 .meta { color: var(--muted); font-size: 13px; }
@@ -40,22 +106,18 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .detail a { color: var(--accent); }
 .links a { margin-right: 12px; white-space: nowrap; }
 .verify { color: var(--muted); font-size: 12px; margin-top: 6px; }
-footer { color: var(--muted); font-size: 12px; margin-top: 16px; }
-@media (min-width: 860px) {
-  main { flex-direction: row; }
-  #map { height: auto; flex: 1; }
-  #side { flex: 0 0 420px; }
-}
+footer { color: var(--muted); font-size: 12px; margin-top: 20px; }
 
 /* 照片、推薦指數、適合誰（2026-11-15 加） */
 .card { display: flex; gap: 10px; align-items: flex-start; }
 .card-body { flex: 1; min-width: 0; }
-.thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; flex: none; background: var(--line); }
+.thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; background: var(--line); }
 .score { float: right; background: var(--accent); color: #fff; border-radius: 6px; padding: 0 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tag.fit { border-color: var(--accent); color: var(--accent); }
 .photo { margin: 0 0 8px; }
-.photo img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 8px; display: block; background: var(--line); }
+.photo img { width: 100%; max-height: 240px; object-fit: cover; border-radius: 8px; display: block; background: var(--line); }
 .photo figcaption { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.photo-link { margin: 4px 0 8px; }
 .rec { background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
 .rec-head b { font-size: 20px; color: var(--accent); }
 .reasons { margin: 4px 0; padding-left: 20px; }
@@ -68,57 +130,27 @@ footer { color: var(--muted); font-size: 12px; margin-top: 16px; }
 .navbtn { border: 1px solid var(--accent); border-radius: 999px; padding: 2px 10px; text-decoration: none; white-space: nowrap; }
 .navbtn:hover { background: var(--accent); color: #fff !important; }
 
-/* 特色篩選、收藏、快打烊、地圖分數標記（2026-11-17 加） */
-.chips.small { margin-top: 6px; }
-.chips.small button { font-size: 13px; padding: 2px 9px; }
+/* 收藏、快打烊、地圖分數標記（2026-11-17 加） */
 .soon { color: #c2410c; font-weight: 700; }
 .heart { color: #d6336c; }
 .mine { display: flex; gap: 8px; margin-bottom: 8px; }
-.mine button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 3px 12px; cursor: pointer; }
+.mine button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 3px 12px; cursor: pointer; }
 .mine button.on { border-color: #d6336c; color: #d6336c; font-weight: 600; }
 .pin { font: 600 11px/18px system-ui, sans-serif; text-align: center; color: #fff; border: 1px solid #fff; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.35); white-space: nowrap; }
 .pin.on { background: #2e7d4f; }
 .pin.off { background: #8a8078; }
 .pin.cur { outline: 3px solid #f59e0b; }
 #list li.more { text-align: center; cursor: default; }
-#list li.more button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 4px 16px; cursor: pointer; }
+#list li.more button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 16px; cursor: pointer; }
 
 /* 讀評論得出的一句評價 */
 .review { margin: 6px 0; padding: 6px 8px; background: rgba(255, 196, 0, .12); border-radius: 6px; line-height: 1.5; }
 .review-short { font-size: 12px; }
 
-
-/* 標題下的資料狀態 */
-.status { margin: 2px 0 6px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+/* 設定頁上方的資料狀態 */
+.status { margin: 2px 0 6px; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .status b { color: var(--ink); }
 
-/* 手機版（2026-11-28）：篩選收進「⚙️ 篩選」、類別橫向滑動、可以把地圖藏起來只看清單 */
-#ftoggle, #maptoggle { display: none; border: 1px solid var(--line); background: var(--card); color: var(--ink);
-  border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer; white-space: nowrap; }
-#ftoggle.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-@media (max-width: 859px) {
-  body { font-size: 14px; }
-  header { padding: 6px 10px; max-height: 70vh; overflow-y: auto; flex: none; }
-  h1 { font-size: 16px; margin: 0; }
-  .status { margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  #cats::-webkit-scrollbar { display: none; }
-  #cats button { flex: none; padding: 4px 10px; }
-  .searchrow { flex-wrap: nowrap !important; gap: 6px !important; }
-  .searchrow input[type=search] { flex: 1 1 auto; width: 0; padding: 6px 8px; }
-  #locate, #ftoggle, #maptoggle { display: inline-block; padding: 5px 9px; font-size: 13px; flex: none; }
-  #morefilters { display: none; }
-  header.fopen #morefilters { display: block; }
-  .chips.small { flex-wrap: wrap; }
-  #map { height: 36vh; min-height: 180px; flex: none; }
-  body.nomap #map { display: none; }
-  #side { padding-bottom: 80px; }  /* 留空間給 Netlify 免費版右下角的標誌 */
-  #count { margin: 6px 0; font-size: 13px; }
-  #list li { padding: 8px 10px; }
-  .thumb { width: 60px; height: 60px; }
-}
-
-
-.photo-link { margin: 4px 0 8px; }
-
-@media (max-width: 859px) { #locate .lbl { display: none; } }
+/* 菜單（2026-11-28） */
+.menu-box { margin: 6px 0; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 6px; }
+.menu-box .tag { margin: 2px 4px 2px 0; }

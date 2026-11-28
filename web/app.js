@@ -85,7 +85,8 @@
       if (state.hidevisited && visited.has(s.id)) return false;
       if (state.budget && !(s.price && s.price[0] < state.budget)) return false;
       if (state.open && !openStatus(s).open) return false;
-      if (q && !(s.name + s.addr).toLowerCase().includes(q)) return false;
+      // 搜尋店名、地址，也搜熱門菜色和菜單分類（打「鬆餅」會找到熱門菜色有鬆餅的店）
+      if (q && !(s.name + s.addr + (s.menu_pop || []).join("") + (s.menu_cats || []).join("")).toLowerCase().includes(q)) return false;
       return true;
     });
     const sort = state.sort === "near" && !state.pos ? "rec" : state.sort;
@@ -106,6 +107,21 @@
       const t = sp.length ? sp.map(([o, c]) => `${hm(o)}–${hm(c)}`).join("、") : "休息";
       return `<tr class="${DAYS[day] === d ? "today" : ""}"><td>週${d}</td><td>${t}</td></tr>`;
     }).join("");
+    // Google 地圖菜單分頁讀到的：熱門菜色、分類、菜單照片、店家的菜單連結（沒有文字價格）
+    const menuBlock = (s) => {
+      if (!s.menu_read) return "";
+      const pop = s.menu_pop || [], cats = s.menu_cats || [];
+      if (!pop.length && !cats.length && !s.menu_link && !s.menu_photos) return "";
+      let host = "";
+      try { host = s.menu_link ? new URL(s.menu_link).hostname.replace(/^www\./, "") : ""; } catch (e) {}
+      return `<div class="menu-box"><b>🍽️ 菜單</b>
+        ${pop.length ? `<div>熱門菜色：${pop.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}</div>` : ""}
+        ${cats.length ? `<div class="meta">菜單分類：${esc(cats.join("、"))}</div>` : ""}
+        <div class="meta">價格請看${s.menu_link ? `<a href="${esc(s.menu_link)}" target="_blank" rel="noopener">店家菜單（${esc(host)}）</a>` : ""}${
+          s.menu_link && s.menu_photos ? "或" : ""}${s.menu_photos ? `<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google 地圖的菜單照片（${s.menu_photos} 張）</a>` : ""}${
+          !s.menu_link && !s.menu_photos ? "店家頁面" : ""}</div>
+      </div>`;
+    };
     const menu = (s.menu || []).map((m) => `<tr><td>${esc(m.item)}</td><td>$${esc(m.price)}</td></tr>`).join("");
     const photo = s.img ? `<figure class="photo"><img src="${esc(s.img)}" alt="${esc(s.name)}的照片" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">
         <figcaption>照片來源：<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google 地圖</a></figcaption></figure>`
@@ -137,6 +153,7 @@
       <div>${esc(s.addr)}${s.phone ? "　☎ " + esc(s.phone) : ""}</div>
       <div><b>${priceText(s)}</b>${s.price ? "（Google 地圖上使用者回報的區間）" : ""}</div>
       ${menu ? `<table>${menu}</table>` : ""}
+      ${menuBlock(s)}
       ${Object.keys(s.open_hours).length ? `<table>${rows}</table>` : "<div><b>Google 地圖沒有列營業時間</b>，請點「官方頁面」確認。</div>"}
       <div class="links">
         <a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google 地圖（來源）</a>
@@ -153,11 +170,29 @@
     </div>`;
   }
 
+  // 有沒有在找東西：有搜尋字、選了類別或任何篩選條件。沒有的話地圖只顯示有名的店、下方不出清單
+  function searching() {
+    return !!(state.q.trim() || state.cats.size || state.area || state.budget || state.fit || state.feats.size
+      || state.open || state.favonly || state.hidevisited);
+  }
+  function filterCount() {
+    return (state.area ? 1 : 0) + (state.budget ? 1 : 0) + (state.fit ? 1 : 0) + state.feats.size
+      + (state.open ? 1 : 0) + (state.favonly ? 1 : 0) + (state.hidevisited ? 1 : 0);
+  }
+
   function render() {
-    const list = filtered();
-    $("#count").textContent = `符合條件 ${list.length} 家（共收錄 ${shops.length} 家）` +
-      (state.sort === "near" && !state.pos ? "　按「定位」可依距離排序" : "");
-    current = list;
+    const all = filtered();
+    const sel = state.sel && shops.find((s) => s.id === state.sel);
+    const show = searching();
+    // 沒在找東西但點了地圖上的店：清單只放那一家
+    const list = show ? all : sel ? [sel] : [];
+    $("#count").textContent = show ? `找到 ${all.length} 家` + (state.sort === "near" && !state.pos ? "（允許定位才能依距離排序）" : "")
+      : sel ? "店家資訊" : "";
+    $("#sheet").classList.toggle("hidden", !list.length && !show);
+    const n = filterCount();
+    $("#fbadge").hidden = !n; $("#fbadge").textContent = n;
+    $("#quickopen").classList.toggle("on", state.open);
+    current = show ? all : shops;
     drawMarkers();
     // 清單一次只畫前 60 家，其餘按「顯示更多」；選中的店一定要在畫出來的範圍內
     const selAt = list.findIndex((s) => s.id === state.sel);
@@ -185,13 +220,23 @@
 
   // 地圖標記：縮小時只畫小圓點（畫在 canvas 上，幾百家也不卡）；放大到街道層級（zoom 15 以上）
   // 才把畫面內的店換成寫著推薦指數的標籤。綠色是營業中，灰色是休息中，收藏的加 ♥。
+  // 沒在找東西時（一打開的畫面）：只畫畫面內評論最多的幾家，避免滿滿的點讓人眼花（使用者 2026-11-28）
+  const FEATURED = 25;
   function drawMarkers() {
     layer.clearLayers(); markers = {};
     const detail = map.getZoom() >= 15, box = map.getBounds().pad(0.15);
-    for (const s of current) {
+    let pool = current;
+    if (!searching() && !detail) {
+      pool = current.filter((s) => box.contains([s.lat, s.lng]))
+        .sort((a, b) => reviewNum(b) - reviewNum(a)).slice(0, FEATURED);
+      const sel = state.sel && shops.find((s) => s.id === state.sel);
+      if (sel && !pool.includes(sel)) pool.push(sel);
+    }
+    for (const s of pool) {
       const st = openStatus(s), cur = state.sel === s.id;
       let m;
-      if (cur || (detail && box.contains([s.lat, s.lng]))) {
+      // 一打開的「有名的店」用寫著推薦指數的標籤，比小圓點清楚
+      if (cur || (detail && box.contains([s.lat, s.lng])) || !searching()) {
         m = L.marker([s.lat, s.lng], {
           icon: L.divIcon({
             className: "", iconSize: [34, 20], iconAnchor: [17, 10],
@@ -203,7 +248,7 @@
         continue; // 放大時畫面外的不畫，移動地圖會重畫
       } else {
         m = L.circleMarker([s.lat, s.lng], {
-          renderer: dots, radius: favs.has(s.id) ? 7 : 5, weight: 1, color: "#fff", fillOpacity: 0.9,
+          renderer: dots, radius: favs.has(s.id) ? 8 : searching() ? 5 : 7, weight: 1.5, color: "#fff", fillOpacity: 0.9,
           fillColor: favs.has(s.id) ? "#d6336c" : st.open ? "#2e7d4f" : "#8a8078",
         });
       }
@@ -213,6 +258,8 @@
     }
   }
   map.on("zoomend moveend", drawMarkers);
+  // 點地圖空白處：沒在搜尋時關掉單一店家的資訊
+  map.on("click", () => { if (state.sel && !searching()) { state.sel = null; render(); } });
 
   function select(id, scroll) {
     state.sel = state.sel === id && !scroll ? null : id;
@@ -220,12 +267,21 @@
     const s = shops.find((x) => x.id === id);
     if (state.sel && s) {
       map.setView([s.lat, s.lng], Math.max(map.getZoom(), 16));
-      if (scroll) document.querySelector(`#list li[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (scroll) {
+        setSheet("half");
+        document.querySelector(`#list li[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
     }
   }
+  // 下方清單的高度：half（約一半）、full（幾乎全螢幕）
+  function setSheet(h) { $("#sheet").classList.toggle("full", h === "full"); }
   function fit() {
     const pts = filtered().map((s) => [s.lat, s.lng]);
-    if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
+    if (!pts.length) return;
+    // 讓開上方搜尋列和下方清單（電腦版清單在左邊）
+    const wide = innerWidth >= 860;
+    map.fitBounds(pts, wide ? { paddingTopLeft: [460, 30], paddingBottomRight: [30, 30], maxZoom: 16 }
+      : { paddingTopLeft: [20, 120], paddingBottomRight: [20, innerHeight * 0.48], maxZoom: 16 });
   }
 
   $("#cats").addEventListener("click", (e) => {
@@ -240,7 +296,7 @@
   $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
   $("#open").addEventListener("change", (e) => { state.open = e.target.checked; render(); });
   $("#nochain").addEventListener("change", (e) => { state.nochain = e.target.checked; render(); });
-  $("#q").addEventListener("input", (e) => { state.q = e.target.value; render(); });
+  $("#q").addEventListener("input", (e) => { state.q = e.target.value; state.sel = null; render(); });
   $("#feats").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const f = b.dataset.feat;
@@ -259,34 +315,52 @@
     if (e.target.closest("a, summary, details")) return;
     const li = e.target.closest("li"); if (li) select(li.dataset.id, false);
   });
-  // 手機版：篩選區收合、地圖可以藏起來（2026-11-28 使用者反映手機上看不到店家）
-  $("#ftoggle").addEventListener("click", () => {
-    const open = document.querySelector("header").classList.toggle("fopen");
-    $("#ftoggle").setAttribute("aria-expanded", open);
-  });
-  $("#maptoggle").addEventListener("click", () => {
-    const hidden = document.body.classList.toggle("nomap");
-    $("#maptoggle").textContent = hidden ? "顯示地圖" : "收起地圖";
-    if (!hidden) setTimeout(() => { map.invalidateSize(); limitZoom(); drawMarkers(); }, 50);
-  });
-  function updateFilterBadge() {
-    const n = ["#area", "#budget", "#fit"].filter((s) => $(s).value).length
-      + ["#open", "#favonly", "#hidevisited"].filter((s) => $(s).checked).length + state.feats.size;
-    $("#ftoggle").textContent = n ? `⚙️ 篩選（${n}）` : "⚙️ 篩選";
-    $("#ftoggle").classList.toggle("active", n > 0);
+  // 底部分頁：搜尋（地圖）／設定（篩選、排序、說明）
+  function showTab(t) {
+    document.querySelectorAll("#tabbar button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+    $("#settings").classList.toggle("hidden", t !== "settings");
   }
-  document.querySelector(".filters").addEventListener("change", updateFilterBadge);
-  $("#feats").addEventListener("click", () => setTimeout(updateFilterBadge, 0));
-  $("#locate").addEventListener("click", () => {
-    if (!navigator.geolocation) return alert("這個瀏覽器不支援定位");
+  $("#tabbar").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
+  $("#showresult").addEventListener("click", () => { showTab("search"); if (searching()) { setSheet("half"); fit(); } });
+  $("#resetall").addEventListener("click", () => {
+    Object.assign(state, { area: "", budget: 0, fit: "", open: false, favonly: false, hidevisited: false, q: "", sel: null });
+    state.cats.clear(); state.feats.clear();
+    ["#area", "#budget", "#fit"].forEach((s) => ($(s).value = ""));
+    ["#open", "#favonly", "#hidevisited"].forEach((s) => ($(s).checked = false));
+    $("#q").value = "";
+    document.querySelectorAll("#cats button.on, #feats button.on").forEach((b) => b.classList.remove("on"));
+    render();
+  });
+  $("#quickopen").addEventListener("click", () => {
+    state.open = !state.open; $("#open").checked = state.open; render();
+  });
+  // 清單上方的把手：點一下在一半高和全螢幕之間切換；✕ 關掉（清掉選的店和搜尋字）
+  $("#sheetgrip").addEventListener("click", () => setSheet($("#sheet").classList.contains("full") ? "half" : "full"));
+  $("#sheetclose").addEventListener("click", () => {
+    if (state.sel && searching()) { state.sel = null; render(); return; }
+    state.sel = null; state.q = ""; $("#q").value = ""; setSheet("half"); render();
+  });
+  $("#q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.target.blur(); if (searching()) fit(); } });
+
+  // 定位：一打開就詢問（使用者 2026-11-28）。人在台灣就把地圖移到附近，不在台灣就留在宜蘭
+  function locate(move) {
+    if (!navigator.geolocation) { if (move) alert("這個瀏覽器不支援定位"); return; }
     navigator.geolocation.getCurrentPosition((p) => {
       state.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
       if (meMarker) meMarker.remove();
-      meMarker = L.marker([state.pos.lat, state.pos.lng]).addTo(map).bindTooltip("你在這裡");
-      state.sort = "near"; $("#sort").value = "near";
-      render(); map.setView([state.pos.lat, state.pos.lng], 15);
-    }, () => alert("拿不到定位，請確認有允許定位權限"));
-  });
+      meMarker = L.circleMarker([state.pos.lat, state.pos.lng], {
+        radius: 8, color: "#fff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1,
+      }).addTo(map).bindTooltip("你在這裡");
+      if (TAIWAN.contains([state.pos.lat, state.pos.lng])) map.setView([state.pos.lat, state.pos.lng], Math.max(map.getZoom(), 14));
+      else if (move) alert("你目前不在台灣，地圖留在宜蘭");
+      render();
+    }, () => { if (move) alert("拿不到定位，請確認瀏覽器有允許這個網站使用位置"); }, { enableHighAccuracy: true, timeout: 10000 });
+  }
+  $("#locate").addEventListener("click", () => locate(true));
+  locate(false);
+
+  // Netlify 免費版右下角有固定的標誌（高 64px），底部分頁要往上讓開
+  setTimeout(() => document.body.classList.toggle("has-badge", !!document.getElementById("nl-badge-frame")), 2500);
 
   fetch("data/processed/shops.json").then((r) => r.json()).then((d) => {
     shops = d.shops;

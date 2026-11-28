@@ -2,28 +2,48 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>早午餐和下午茶go!</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="web/style.css?v=20261128e">
+<link rel="stylesheet" href="web/style.css?v=20261128i">
 </head>
 <body>
-<header>
-  <h1>早午餐和下午茶go!</h1>
-  <p id="status" class="status"></p>
-  <div class="filters">
-    <div class="chips" id="cats">
-      <button data-cat="早午餐" title="有正餐可以吃飽，通常也有飲料和甜點">🍳 早午餐（含下午茶）</button>
-      <button data-cat="咖啡廳" title="只有飲料和甜點點心">☕ 咖啡廳（飲料＋甜點）</button>
-      <button data-cat="連鎖店" title="星巴克、路易莎、85度C 這類連鎖品牌">🏪 連鎖店</button>
-    </div>
-    <div class="row searchrow">
-      <input type="search" id="q" placeholder="搜尋店名或地址">
-      <button id="locate" type="button" title="定位">📍<span class="lbl"> 定位</span></button>
-      <button id="ftoggle" type="button" aria-expanded="false">⚙️ 篩選</button>
-      <button id="maptoggle" type="button">收起地圖</button>
-    </div>
-    <div id="morefilters">
+<!-- 版面比照 Google 地圖 App（使用者 2026-11-28）：地圖佔滿畫面，上方浮著搜尋列和類別，
+     搜尋或篩選後下方才出現店家清單，底部兩個分頁「搜尋」「設定」 -->
+<div id="map"></div>
+
+<div id="topbar">
+  <div class="searchbox">
+    <span class="logo" aria-hidden="true">☕</span>
+    <input type="search" id="q" placeholder="搜尋店名、地址或菜色" aria-label="搜尋店名、地址或菜色">
+    <button id="locate" type="button" title="回到我的位置" aria-label="回到我的位置">📍</button>
+  </div>
+  <div class="chips" id="cats">
+    <button data-cat="早午餐" title="有正餐可以吃飽，通常也有飲料和甜點">🍳 早午餐</button>
+    <button data-cat="咖啡廳" title="只有飲料和甜點點心">☕ 咖啡廳</button>
+    <button data-cat="連鎖店" title="星巴克、路易莎、85度C 這類連鎖品牌">🏪 連鎖店</button>
+    <button id="quickopen" type="button" title="只看現在營業中的店">🟢 營業中</button>
+  </div>
+</div>
+
+<!-- 店家清單／單一店家：搜尋、篩選或點地圖上的店之後才出現 -->
+<section id="sheet" class="hidden" aria-label="店家">
+  <div class="sheet-head">
+    <button id="sheetgrip" type="button" class="grip" aria-label="展開或縮小清單"></button>
+    <p id="count"></p>
+    <button id="sheetclose" type="button" class="x" aria-label="關閉">✕</button>
+  </div>
+  <div class="sheet-body">
+    <ul id="list"></ul>
+  </div>
+</section>
+
+<!-- 設定：篩選條件、排序、收藏，以及資料說明 -->
+<section id="settings" class="hidden" aria-label="設定">
+  <div class="settings-body">
+    <h1>早午餐和下午茶go!</h1>
+    <p id="status" class="status"></p>
+    <h2>篩選</h2>
     <div class="row">
       <select id="area" aria-label="地區"><option value="">全部地區</option></select>
       <select id="budget" aria-label="預算">
@@ -39,13 +59,6 @@
         <option value="一個人">適合一個人</option>
         <option value="約會">適合約會</option>
       </select>
-      <select id="sort" aria-label="排序">
-        <option value="rec">推薦指數最高</option>
-        <option value="reviews">最多人評論（關注最多）</option>
-        <option value="near">離我最近</option>
-        <option value="rating">評分最高</option>
-        <option value="name">店名</option>
-      </select>
     </div>
     <div class="chips small" id="feats" aria-label="特色">
       <button data-feat="可以帶狗">🐶 可帶狗</button>
@@ -57,30 +70,41 @@
       <button data-feat="咖啡受好評">☕ 咖啡受好評</button>
       <button data-feat="甜點受好評">🍰 甜點受好評</button>
     </div>
-    <div class="row">
+    <div class="row checks">
       <label><input type="checkbox" id="open"> 現在營業中</label>
-      <label hidden><input type="checkbox" id="nochain"> 不看連鎖店</label>
       <label><input type="checkbox" id="favonly"> 只看收藏 ♥</label>
       <label><input type="checkbox" id="hidevisited"> 隱藏去過的</label>
+      <label hidden><input type="checkbox" id="nochain"> 不看連鎖店</label>
     </div>
+    <h2>排序</h2>
+    <div class="row">
+      <select id="sort" aria-label="排序">
+        <option value="rec">推薦指數最高</option>
+        <option value="reviews">最多人評論（關注最多）</option>
+        <option value="near">離我最近</option>
+        <option value="rating">評分最高</option>
+        <option value="name">店名</option>
+      </select>
     </div>
-  </div>
-</header>
-<main>
-  <div id="map"></div>
-  <section id="side">
-    <p id="count"></p>
-    <ul id="list"></ul>
+    <div class="row">
+      <button id="showresult" type="button" class="primary">看結果</button>
+      <button id="resetall" type="button">清除全部條件</button>
+    </div>
     <footer>
-      <p>只顯示查證過的店：Google 地圖上有營業時間、沒有標示歇業，且「評論 → 最新」裡近 3 個月內有評論。沒列營業時間的店，要店家的 Facebook／IG 近 90 天有貼文才收。每家店都附查證日期和來源連結，出發前請再點連結確認。</p>
-      <p>類別分三種，一家店只屬於一種：早午餐（有正餐，通常也有飲料甜點）、咖啡廳（只有飲料和甜點）、連鎖店（星巴克、路易莎、85度C 這類品牌）。只開到中午 12 點前的早餐店不收。</p>
-      <p>地圖縮小時只顯示圓點（綠色營業中、灰色休息中、桃紅色是收藏），放大到街道才會顯示推薦指數。</p>
-      <p>推薦指數＝(評論數×Google 評分＋30×4.3)÷(評論數＋30)，評論少的店會往 4.3 拉。推薦理由和「適合誰」取自 Google 地圖簡介頁的標示，沒有標示就不顯示。照片請點各店的「在 Google 地圖看照片」。</p>
-      <p>目前收錄：宜蘭縣 12 個鄉鎮市，以及台北市大安區（試做，不完整）。</p>
+      <p>只顯示查證過的店：Google 地圖上有營業時間、沒有標示歇業，且「評論 → 最新」裡近 3 個月內有評論。每家店都附查證日期和來源連結，出發前請再點連結確認。</p>
+      <p>類別分三種，一家店只屬於一種：早午餐（有正餐，通常也有飲料甜點）、咖啡廳（只有飲料和甜點）、連鎖店。只開到中午 12 點前的早餐店、純麵包蛋糕店、點心攤不收。</p>
+      <p>地圖一打開只顯示畫面內評論最多的店；搜尋、選類別或篩選後才顯示全部符合的店。放大到街道才會顯示推薦指數。</p>
+      <p>推薦指數＝(評論數×Google 評分＋30×4.3)÷(評論數＋30)，評論少的店會往 4.3 拉。推薦理由和「適合誰」取自 Google 地圖簡介頁的標示。照片請點各店的「在 Google 地圖看照片」。</p>
     </footer>
-  </section>
-</main>
+  </div>
+</section>
+
+<nav id="tabbar">
+  <button type="button" data-tab="search" class="on">🔍<span>搜尋</span></button>
+  <button type="button" data-tab="settings">⚙️<span>設定</span><b id="fbadge" hidden></b></button>
+</nav>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="web/app.js?v=20261128e"></script>
+<script src="web/app.js?v=20261128i"></script>
 </body>
 </html>
