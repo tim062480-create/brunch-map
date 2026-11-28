@@ -85,6 +85,7 @@
       if (state.hidevisited && visited.has(s.id)) return false;
       if (state.budget && !(s.price && s.price[0] < state.budget)) return false;
       if (state.open && !openStatus(s).open) return false;
+      if (state.minRating && ratingNum(s) < state.minRating) return false;
       // 搜尋店名、地址，也搜熱門菜色和菜單分類（打「鬆餅」會找到熱門菜色有鬆餅的店）
       if (q && !(s.name + s.addr + (s.menu_pop || []).join("") + (s.menu_cats || []).join("")).toLowerCase().includes(q)) return false;
       return true;
@@ -96,7 +97,7 @@
       : sort === "reviews" ? (a, b) => reviewNum(b) - reviewNum(a)
       : sort === "rating" ? (a, b) => ratingNum(b) - ratingNum(a) || reviewNum(b) - reviewNum(a)
       : (a, b) => a.name.localeCompare(b.name, "zh-Hant"));
-    return out;
+    return state.cap ? out.slice(0, state.cap) : out;
   }
 
   function detailHTML(s) {
@@ -173,12 +174,24 @@
   // 有沒有在找東西：有搜尋字、選了類別或任何篩選條件。沒有的話地圖只顯示有名的店、下方不出清單
   function searching() {
     return !!(state.q.trim() || state.cats.size || state.area || state.budget || state.fit || state.feats.size
-      || state.open || state.favonly || state.hidevisited);
+      || state.open || state.favonly || state.hidevisited || state.minRating || state.cap);
   }
   function filterCount() {
     return (state.area ? 1 : 0) + (state.budget ? 1 : 0) + (state.fit ? 1 : 0) + state.feats.size
-      + (state.open ? 1 : 0) + (state.favonly ? 1 : 0) + (state.hidevisited ? 1 : 0);
+      + (state.open ? 1 : 0) + (state.favonly ? 1 : 0) + (state.hidevisited ? 1 : 0) + (state.minRating ? 1 : 0);
   }
+
+  // 常用：一點就套用一組條件並顯示結果（使用者 2026-11-28：「推薦我 50 家 4.5 星以上」這種）
+  const PRESETS = [
+    { label: "⭐ 推薦 50 家（4.5 星以上）", set: { minRating: 4.5, sort: "rec", cap: 50 } },
+    { label: "🔥 人氣 TOP 30（評論最多）", set: { sort: "reviews", cap: 30 } },
+    { label: "📍 附近營業中", set: { open: true, sort: "near", cap: 30 }, needPos: true },
+    { label: "💰 平價好店（每人 200 內、4.3 星以上）", set: { budget: 200, minRating: 4.3, sort: "rec", cap: 50 } },
+    { label: "👨‍👩‍👧 適合家庭（4.5 星以上）", set: { fit: "家庭", minRating: 4.5, sort: "rec", cap: 50 } },
+    { label: "🍰 甜點受好評", set: { feats: ["甜點受好評"], sort: "rec", cap: 50 } },
+    { label: "☕ 咖啡受好評", set: { feats: ["咖啡受好評"], sort: "rec", cap: 50 } },
+    { label: "🐶 可以帶狗", set: { feats: ["可以帶狗"], sort: "rec" } },
+  ];
 
   function render() {
     const all = filtered();
@@ -186,13 +199,14 @@
     const show = searching();
     // 沒在找東西但點了地圖上的店：清單只放那一家
     const list = show ? all : sel ? [sel] : [];
-    $("#count").textContent = show ? `找到 ${all.length} 家` + (state.sort === "near" && !state.pos ? "（允許定位才能依距離排序）" : "")
+    $("#count").textContent = show ? (state.preset ? state.preset + "：" : "") + `找到 ${all.length} 家` + (state.sort === "near" && !state.pos ? "（允許定位才能依距離排序）" : "")
       : sel ? "店家資訊" : "";
     $("#sheet").classList.toggle("hidden", !list.length && !show);
     const n = filterCount();
     $("#fbadge").hidden = !n; $("#fbadge").textContent = n;
     $("#featcount").textContent = state.feats.size ? `已選 ${state.feats.size} 個` : "";
     $("#quickopen").classList.toggle("on", state.open);
+    $("#quickrec").classList.toggle("on", !!state.preset && state.cap === 50 && state.minRating === 4.5);
     current = show ? all : shops;
     drawMarkers();
     // 清單一次只畫前 60 家，其餘按「顯示更多」；選中的店一定要在畫出來的範圍內
@@ -286,7 +300,9 @@
   }
 
   $("#cats").addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b) return;
+    // 只處理類別按鈕；同一排的「營業中」「推薦 50 家」有自己的處理
+    const b = e.target.closest("button[data-cat]"); if (!b) return;
+    state.preset = "";
     const c = b.dataset.cat;
     state.cats.has(c) ? state.cats.delete(c) : state.cats.add(c);
     b.classList.toggle("on"); render(); fit();
@@ -323,15 +339,41 @@
   }
   $("#tabbar").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
   $("#showresult").addEventListener("click", () => { showTab("search"); if (searching()) { setSheet("half"); fit(); } });
-  $("#resetall").addEventListener("click", () => {
-    Object.assign(state, { area: "", budget: 0, fit: "", open: false, favonly: false, hidevisited: false, q: "", sel: null });
+  function resetAll() {
+    Object.assign(state, { area: "", budget: 0, fit: "", open: false, favonly: false, hidevisited: false, q: "", sel: null,
+      minRating: 0, cap: 0, preset: "", sort: "rec" });
     state.cats.clear(); state.feats.clear();
-    ["#area", "#budget", "#fit"].forEach((s) => ($(s).value = ""));
+    ["#area", "#budget", "#fit", "#minrating"].forEach((s) => ($(s).value = ""));
     ["#open", "#favonly", "#hidevisited"].forEach((s) => ($(s).checked = false));
-    $("#q").value = "";
+    $("#q").value = ""; $("#sort").value = "rec";
     document.querySelectorAll("#cats button.on, #feats button.on").forEach((b) => b.classList.remove("on"));
-    render();
+  }
+  $("#resetall").addEventListener("click", () => { resetAll(); render(); });
+  // 套用常用條件：先清掉其他條件，再設定這組，切回地圖並打開清單
+  function applyPreset(p) {
+    resetAll();
+    const s = p.set;
+    if (s.minRating) { state.minRating = s.minRating; $("#minrating").value = String(s.minRating); }
+    if (s.budget) { state.budget = s.budget; $("#budget").value = String(s.budget); }
+    if (s.fit) { state.fit = s.fit; $("#fit").value = s.fit; }
+    if (s.open) { state.open = true; $("#open").checked = true; }
+    for (const f of s.feats || []) {
+      state.feats.add(f); document.querySelector(`#feats button[data-feat="${f}"]`)?.classList.add("on");
+    }
+    state.sort = s.sort || "rec"; $("#sort").value = state.sort;
+    state.cap = s.cap || 0; state.preset = p.label.replace(/（.*）/, "");
+    if (p.needPos && !state.pos) locate(true);
+    showTab("search"); render(); setSheet("half"); fit();
+  }
+  $("#presets").innerHTML = PRESETS.map((p, i) => `<button type="button" data-i="${i}">${esc(p.label)}</button>`).join("");
+  $("#presets").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) applyPreset(PRESETS[+b.dataset.i]); });
+  $("#quickrec").addEventListener("click", () => {
+    if (state.preset && state.cap === 50 && state.minRating === 4.5) { resetAll(); render(); return; } // 再點一次取消
+    applyPreset(PRESETS[0]);
   });
+  // 自己改設定時，常用的「前 N 家」限制取消（條件照使用者改的）
+  $("#settings").addEventListener("change", () => { state.cap = 0; state.preset = ""; render(); });
+  $("#minrating").addEventListener("change", (e) => { state.minRating = +e.target.value || 0; render(); });
   $("#quickopen").addEventListener("click", () => {
     state.open = !state.open; $("#open").checked = state.open; render();
   });

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>早午餐和下午茶go!</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="web/style.css?v=20261128j">
+<link rel="stylesheet" href="web/style.css?v=20261128k">
 </head>
 <body>
 <!-- 版面比照 Google 地圖 App（使用者 2026-11-28）：地圖佔滿畫面，上方浮著搜尋列和類別，
@@ -19,6 +19,7 @@
     <button id="locate" type="button" title="回到我的位置" aria-label="回到我的位置">📍</button>
   </div>
   <div class="chips" id="cats">
+    <button id="quickrec" type="button" title="推薦 50 家 4.5 星以上">⭐ 推薦 50 家</button>
     <button data-cat="早午餐" title="有正餐可以吃飽，通常也有飲料和甜點">🍳 早午餐</button>
     <button data-cat="咖啡廳" title="只有飲料和甜點點心">☕ 咖啡廳</button>
     <button data-cat="連鎖店" title="星巴克、路易莎、85度C 這類連鎖品牌">🏪 連鎖店</button>
@@ -43,6 +44,8 @@
   <div class="settings-body">
     <h1>早午餐和下午茶go!</h1>
     <p id="status" class="status"></p>
+    <h2>常用（一點就搜）</h2>
+    <div class="chips presets" id="presets"></div>
     <h2>篩選</h2>
     <div class="row">
       <select id="area" aria-label="地區"><option value="">全部地區</option></select>
@@ -51,6 +54,13 @@
         <option value="200">每人 200 以下</option>
         <option value="400">每人 400 以下</option>
         <option value="600">每人 600 以下</option>
+      </select>
+      <select id="minrating" aria-label="評分">
+        <option value="">不限評分</option>
+        <option value="4">4.0 星以上</option>
+        <option value="4.3">4.3 星以上</option>
+        <option value="4.5">4.5 星以上</option>
+        <option value="4.7">4.7 星以上</option>
       </select>
       <select id="fit" aria-label="適合誰">
         <option value="">適合誰都可以</option>
@@ -108,6 +118,6 @@
 </nav>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="web/app.js?v=20261128j"></script>
+<script src="web/app.js?v=20261128k"></script>
 </body>
 </html>
