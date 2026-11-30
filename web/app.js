@@ -180,7 +180,7 @@
         `<a class="navbtn" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}&destination_place_id=${esc(s.id)}&travelmode=${m}" target="_blank" rel="noopener">${label}</a>`).join("")}
         ${s._d != null && state.pos ? `<span class="meta">直線距離 ${s._d < 1 ? Math.round(s._d * 1000) + " 公尺" : s._d.toFixed(1) + " 公里"}</span>` : ""}
       </div>
-      <div class="verify">查證日期 ${esc(s.checked)}（對照 Google 地圖；最新評論約 ${s.newest_review_days} 天前）${
+      <div class="verify">${s._age > 90 ? `<b>⚠️ 查證已超過三個月（${s._age} 天前），營業狀態可能有變，出發前請先確認</b><br>` : ""}查證日期 ${esc(s.checked)}（對照 Google 地圖；最新評論約 ${s.newest_review_days} 天前）${
         s.social && !s.social.na && s.social.days != null
           ? `<br>${s.social.days <= 90 ? "✓ " : ""}${esc(s.social.src)} 最新貼文約 ${s.social.days} 天前（${esc(s.social.checked)} 查）` : ""}${
         s.verify.length ? "<br>待確認：" + s.verify.map(esc).join("；") : ""}</div>
@@ -506,7 +506,11 @@
   setTimeout(() => document.body.classList.toggle("has-badge", !!document.getElementById("nl-badge-frame")), 2500);
 
   fetch("data/processed/shops.json").then((r) => r.json()).then((d) => {
-    shops = d.shops;
+    // 三個月複查（docs/三個月複查方案.md 做法 C）：查證超過 90 天的店在詳細頁提醒，超過 180 天的先不顯示
+    const today = new Date();
+    for (const s of d.shops) s._age = s.checked ? Math.floor((today - new Date(s.checked + "T00:00:00")) / 86400000) : 0;
+    shops = d.shops.filter((s) => s._age <= 180);
+    const stale = d.shops.length - shops.length;
     // 標題下的資料狀態：最新查證日期、收錄家數（縣市 → 行政區）
     const byCounty = {};
     for (const s of shops) {
@@ -518,7 +522,8 @@
       const t = Object.keys(towns).length === 1 ? Object.keys(towns)[0] : `${Object.keys(towns).length} 個鄉鎮市區`;
       return `${c} ${n} 家（${t}）`;
     });
-    $("#status").innerHTML = `最新更新：<b>${esc(d.updated || "")}</b>　已收錄 <b>${shops.length}</b> 家：${esc(parts.join("、"))}`;
+    $("#status").innerHTML = `最新更新：<b>${esc(d.updated || "")}</b>　已收錄 <b>${shops.length}</b> 家：${esc(parts.join("、"))}${
+      stale ? `（另有 ${stale} 家查證超過半年，等複查後再顯示）` : ""}`;
     for (const a of [...new Set(shops.map((s) => s.area))]) {
       $("#area").insertAdjacentHTML("beforeend", `<option value="${esc(a)}">${esc(a)}</option>`);
     }
