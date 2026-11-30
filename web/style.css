@@ -170,3 +170,14 @@ footer { color: var(--muted); font-size: 12px; margin-top: 20px; }
 #suggest .sg-title { width: 100%; color: var(--muted); font-size: 12px; }
 #suggest button { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 5px 10px; cursor: pointer; font-size: 13px; text-align: left; }
 
+
+/* 菜單新舊 */
+.fresh { font-size: 13px; margin: 2px 0 4px; }
+.fresh.ok { color: var(--ok); }
+.fresh.mid { color: var(--muted); }
+.fresh.old { color: #c2410c; font-weight: 600; }
+
+
+/* 搜尋頁的說明放最下面，和上面的篩選隔開一段（使用者 2026-11-30） */
+#settings footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); }
+

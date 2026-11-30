@@ -115,11 +115,24 @@
       if (!pop.length && !cats.length && !s.menu_link && !s.menu_photos) return "";
       let host = "";
       try { host = s.menu_link ? new URL(s.menu_link).hostname.replace(/^www\./, "") : ""; } catch (e) {}
+      // 菜單新舊（使用者 2026-11-28：一定要確認最新版本）：每張菜單照片都看過拍攝日期，取最新一張
+      let fresh = "";
+      if (s.menu_photos && !s.menu_dated) fresh = `<div class="meta">菜單照片的日期還沒逐張確認</div>`;
+      else if (s.menu_dated && s.menu_newest) {
+        const [y, mo] = s.menu_newest.split("-"), age = s.menu_age_months;
+        const when = `${y}年${+mo}月（${age <= 0 ? "這個月" : age + " 個月前"}）`;
+        fresh = age <= 6 ? `<div class="fresh ok">✓ 最新的菜單照片拍於 ${when}，是近期的菜單</div>`
+          : age <= 12 ? `<div class="fresh mid">最新的菜單照片拍於 ${when}，價格可能已經調整</div>`
+          : `<div class="fresh old">⚠️ 最新的菜單照片拍於 ${when}，超過一年，可能不是現在的菜單；請以店家連結或電話為準</div>`;
+      }
+      const old = s.menu_dated && s.menu_age_months > 12;
       return `<div class="menu-box"><b>🍽️ 菜單</b>
-        ${pop.length ? `<div>熱門菜色：${pop.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}</div>` : ""}
+        ${fresh}
+        ${pop.length ? `<div>熱門菜色：${pop.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}</div>
+          <div class="meta">熱門菜色是 Google 從顧客照片和評論整理的，可能包含已經沒賣的品項</div>` : ""}
         ${cats.length ? `<div class="meta">菜單分類：${esc(cats.join("、"))}</div>` : ""}
         <div class="meta">價格請看${s.menu_link ? `<a href="${esc(s.menu_link)}" target="_blank" rel="noopener">店家菜單（${esc(host)}）</a>` : ""}${
-          s.menu_link && s.menu_photos ? "或" : ""}${s.menu_photos ? `<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google 地圖的菜單照片（${s.menu_photos} 張）</a>` : ""}${
+          s.menu_link && s.menu_photos ? "或" : ""}${s.menu_photos ? `<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google 地圖的菜單照片（${s.menu_photos} 張${old ? "，偏舊" : ""}）</a>` : ""}${
           !s.menu_link && !s.menu_photos ? "店家頁面" : ""}</div>
       </div>`;
     };
@@ -413,10 +426,8 @@
     return true;
   }
   const promptChips = PROMPTS.map((p) => `<button type="button" data-p="${esc(p)}">${esc(p)}</button>`).join("");
-  $("#presets").innerHTML = promptChips;
   $("#suggest").innerHTML = `<div class="sg-title">試試這樣搜</div>${promptChips}`;
   const onPrompt = (e) => { const b = e.target.closest("button[data-p]"); if (b) runPrompt(b.dataset.p); };
-  $("#presets").addEventListener("click", onPrompt);
   $("#suggest").addEventListener("mousedown", (e) => e.preventDefault()); // 點提示時不要先讓搜尋框失去焦點
   $("#suggest").addEventListener("click", onPrompt);
   // 搜尋框空著且點進去時，顯示提示詞
