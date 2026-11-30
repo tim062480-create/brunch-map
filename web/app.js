@@ -187,7 +187,8 @@
 
   // 有沒有在找東西：有搜尋字、選了類別或任何篩選條件。沒有的話地圖只顯示有名的店、下方不出清單
   function searching() {
-    return !!(state.q.trim() || state.cats.size || state.area || state.budget || state.fit || state.feats.size
+    // showAll：按了「看結果」（就算沒選條件，也要列出全部店家，使用者 2026-11-30）
+    return !!(state.showAll || state.q.trim() || state.cats.size || state.area || state.budget || state.fit || state.feats.size
       || state.open || state.favonly || state.hidevisited || state.minRating || state.cap);
   }
   function filterCount() {
@@ -403,10 +404,14 @@
     $("#settings").classList.toggle("hidden", t !== "settings");
   }
   $("#tabbar").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
-  $("#showresult").addEventListener("click", () => { showTab("search"); if (searching()) { setSheet("half"); fit(); } });
+  $("#showresult").addEventListener("click", () => {
+    state.showAll = true; state.sel = null;
+    showTab("search"); render(); setSheet("half");
+    if (filterCount() || state.q.trim() || state.cats.size) fit(); // 有條件才把地圖移到結果；全部店家就留在原地
+  });
   function resetAll() {
     Object.assign(state, { area: "", budget: 0, fit: "", open: false, favonly: false, hidevisited: false, q: "", sel: null,
-      minRating: 0, cap: 0, preset: "", sort: "rec" });
+      minRating: 0, cap: 0, preset: "", sort: "rec", showAll: false });
     state.cats.clear(); state.feats.clear();
     ["#area", "#budget", "#fit", "#minrating"].forEach((s) => ($(s).value = ""));
     ["#open", "#favonly", "#hidevisited"].forEach((s) => ($(s).checked = false));
@@ -469,7 +474,7 @@
   $("#sheetgrip").addEventListener("click", () => setSheet($("#sheet").classList.contains("full") ? "half" : "full"));
   $("#sheetclose").addEventListener("click", () => {
     if (state.sel && searching()) { state.sel = null; render(); return; }
-    state.sel = null; state.q = ""; $("#q").value = ""; setSheet("half"); render();
+    state.sel = null; state.q = ""; state.showAll = false; $("#q").value = ""; setSheet("half"); render();
   });
   $("#q").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
