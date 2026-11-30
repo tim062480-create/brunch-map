@@ -145,7 +145,7 @@ footer { color: var(--muted); font-size: 12px; margin-top: 20px; }
 .mine { display: flex; gap: 8px; margin-bottom: 8px; }
 .mine button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 3px 12px; cursor: pointer; }
 .mine button.on { border-color: #d6336c; color: #d6336c; font-weight: 600; }
-.pin { font: 600 11px/18px system-ui, sans-serif; text-align: center; color: #fff; border: 1px solid #fff; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.35); white-space: nowrap; }
+.pin { font: 600 11px/18px system-ui, sans-serif; text-align: center; color: #fff; border: 1.5px solid #fff; border-radius: 10px; white-space: nowrap; }  /* 不加陰影：標籤多時陰影會讓手機滑動變卡 */
 .pin.on { background: #2e7d4f; }
 .pin.off { background: #8a8078; }
 .pin.cur { outline: 3px solid #f59e0b; }

@@ -27,6 +27,7 @@
   limitZoom();
   window.addEventListener("resize", limitZoom);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    updateWhenIdle: true, keepBuffer: 3, // 滑動時不一直抓新圖磚，停下來才補
     maxZoom: 19, attribution: "© OpenStreetMap",
   }).addTo(map);
   const layer = L.layerGroup().addTo(map);
@@ -282,42 +283,61 @@
   // 才把畫面內的店換成寫著推薦指數的標籤。綠色是營業中，灰色是休息中，收藏的加 ♥。
   // 沒在找東西時（一打開的畫面）：只畫畫面內評論最多的幾家，避免滿滿的點讓人眼花（使用者 2026-11-28）
   const FEATURED = 25;
+  // 手機滑地圖會卡（使用者 2026-11-30）：標籤是一個個網頁元素，太多就卡。所以
+  //   1. 只畫畫面內（外加一點邊）的店；放大時標籤最多 MAXPINS 個，其餘畫成小圓點（畫在 canvas 上，很輕）
+  //   2. 沒變的標記沿用，不再每次全部刪掉重建
+  //   3. 滑動停下 80 毫秒後才重畫；觸控裝置不掛滑鼠提示框
+  const MAXPINS = 80;
+  const touch = matchMedia("(hover: none)").matches;
+  const drawn = new Map(); // key（店 id + 樣式）→ marker
   function drawMarkers() {
-    layer.clearLayers(); markers = {};
-    const detail = map.getZoom() >= 15, box = map.getBounds().pad(0.15);
-    let pool = current;
-    if (!searching() && !detail) {
-      pool = current.filter((s) => box.contains([s.lat, s.lng]))
-        .sort((a, b) => reviewNum(b) - reviewNum(a)).slice(0, FEATURED);
-      const sel = state.sel && shops.find((s) => s.id === state.sel);
-      if (sel && !pool.includes(sel)) pool.push(sel);
+    const detail = map.getZoom() >= 15, box = map.getBounds().pad(0.2);
+    const inBox = current.filter((s) => box.contains([s.lat, s.lng]));
+    const sel = state.sel && shops.find((s) => s.id === state.sel);
+    let pins = [], dotsList = [];
+    if (detail) {
+      const ranked = inBox.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+      pins = ranked.slice(0, MAXPINS); dotsList = ranked.slice(MAXPINS);
+    } else if (!searching()) {
+      pins = inBox.sort((a, b) => reviewNum(b) - reviewNum(a)).slice(0, FEATURED); // 一打開：有名的店
+    } else {
+      dotsList = current; // 搜尋結果縮小看：全部畫成小圓點
     }
-    for (const s of pool) {
-      const st = openStatus(s), cur = state.sel === s.id;
-      let m;
-      // 一打開的「有名的店」用寫著推薦指數的標籤，比小圓點清楚
-      if (cur || (detail && box.contains([s.lat, s.lng])) || !searching()) {
-        m = L.marker([s.lat, s.lng], {
-          icon: L.divIcon({
-            className: "", iconSize: [34, 20], iconAnchor: [17, 10],
-            html: `<div class="pin ${st.open ? "on" : "off"}${cur ? " cur" : ""}">${favs.has(s.id) ? "♥" : ""}${s.score != null ? s.score.toFixed(1) : "–"}</div>`,
-          }),
-          zIndexOffset: cur ? 1000 : Math.round((s.score || 0) * 10),
-        });
-      } else if (detail) {
-        continue; // 放大時畫面外的不畫，移動地圖會重畫
-      } else {
-        m = L.circleMarker([s.lat, s.lng], {
-          renderer: dots, radius: favs.has(s.id) ? 8 : searching() ? 5 : 7, weight: 1.5, color: "#fff", fillOpacity: 0.9,
-          fillColor: favs.has(s.id) ? "#d6336c" : st.open ? "#2e7d4f" : "#8a8078",
-        });
+    if (sel && !pins.includes(sel)) { pins.push(sel); dotsList = dotsList.filter((s) => s !== sel); }
+    const want = new Map();
+    for (const s of pins) {
+      const st = openStatus(s), cur = state.sel === s.id, fav = favs.has(s.id);
+      want.set(`${s.id}|p|${st.open ? 1 : 0}|${cur ? 1 : 0}|${fav ? 1 : 0}`, () => L.marker([s.lat, s.lng], {
+        icon: L.divIcon({
+          className: "", iconSize: [34, 20], iconAnchor: [17, 10],
+          html: `<div class="pin ${st.open ? "on" : "off"}${cur ? " cur" : ""}">${fav ? "♥" : ""}${s.score != null ? s.score.toFixed(1) : "–"}</div>`,
+        }),
+        zIndexOffset: cur ? 1000 : Math.round((s.score || 0) * 10),
+      }));
+    }
+    for (const s of dotsList) {
+      const st = openStatus(s), fav = favs.has(s.id);
+      want.set(`${s.id}|d|${st.open ? 1 : 0}|${fav ? 1 : 0}|${searching() ? 1 : 0}`, () => L.circleMarker([s.lat, s.lng], {
+        renderer: dots, radius: fav ? 8 : searching() ? 5 : 7, weight: 1.5, color: "#fff", fillOpacity: 0.9,
+        fillColor: fav ? "#d6336c" : st.open ? "#2e7d4f" : "#8a8078",
+      }));
+    }
+    for (const [k, m] of drawn) if (!want.has(k)) { layer.removeLayer(m); drawn.delete(k); }
+    markers = {};
+    for (const [k, make] of want) {
+      let m = drawn.get(k);
+      const id = k.split("|")[0];
+      if (!m) {
+        m = make().addTo(layer);
+        if (!touch) m.bindTooltip(shops.find((s) => s.id === id)?.name || "");
+        m.on("click", () => select(id, true));
+        drawn.set(k, m);
       }
-      m.addTo(layer).bindTooltip(s.name);
-      m.on("click", () => select(s.id, true));
-      markers[s.id] = m;
+      markers[id] = m;
     }
   }
-  map.on("zoomend moveend", drawMarkers);
+  let drawTimer = 0;
+  map.on("zoomend moveend", () => { clearTimeout(drawTimer); drawTimer = setTimeout(drawMarkers, 80); });
   // 點地圖空白處：沒在搜尋時關掉單一店家的資訊
   map.on("click", () => { if (state.sel && !searching()) { state.sel = null; render(); } });
 
