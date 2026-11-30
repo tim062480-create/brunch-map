@@ -125,6 +125,8 @@
         fresh = age <= 6 ? `<div class="fresh ok">✓ 最新的菜單照片拍於 ${when}，是近期的菜單</div>`
           : age <= 12 ? `<div class="fresh mid">最新的菜單照片拍於 ${when}，價格可能已經調整</div>`
           : `<div class="fresh old">⚠️ 最新的菜單照片拍於 ${when}，超過一年，可能不是現在的菜單；請以店家連結或電話為準</div>`;
+      } else if (s.menu_dated && s.menu_photos) {
+        fresh = `<div class="fresh mid">Google 地圖沒有標示這些菜單照片的拍攝日期，無法確認是不是現在的菜單</div>`;
       }
       const old = s.menu_dated && s.menu_age_months > 12;
       return `<div class="menu-box"><b>🍽️ 菜單</b>
