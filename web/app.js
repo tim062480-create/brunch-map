@@ -3,7 +3,7 @@
 (() => {
   const DAYS = "日一二三四五六"; // Date.getDay() 的順序
   const $ = (s) => document.querySelector(s);
-  const state = { cats: new Set(), area: "", budget: 0, fit: "", sort: "rec", open: false, nochain: false, q: "", pos: null, sel: null };
+  const state = { cats: new Set(), area: "", budget: 0, fit: "", sort: "rec", open: false, nochain: false, q: "", pos: null, sel: null, day: null };
   let shops = [], markers = {};
   state.feats = new Set(); state.favonly = false; state.hidevisited = false; state.limit = 60;
   // 收藏和「去過了」只存在這台裝置的瀏覽器裡（localStorage），不會上傳
@@ -74,8 +74,11 @@
   const reviewNum = (s) => +((s.rating || "").match(/\(([\d,]+)\)/) || [0, "0"])[1].replace(/,/g, "");
   const MODES = [["driving", "🚗 開車"], ["two-wheeler", "🛵 機車"], ["bicycling", "🚲 腳踏車"], ["walking", "🚶 走路"]];
 
+  // 搜尋前把常見簡體字換成繁體（2026-12-01 手機模擬測試：「撸LALA」「咖啡厅」找不到）
+  const S2T = Object.fromEntries([..."厅撸点饭鸡汤烧馆门东罗兰宁乐书饼华号区县车湾贝鲜虾肠酱腊龙凤丝绿红黄蓝闲轻乡园团圆万岁宫庄颜觉梦约会亲儿"].map((c, i) => [c, "廳擼點飯雞湯燒館門東羅蘭寧樂書餅華號區縣車灣貝鮮蝦腸醬臘龍鳳絲綠紅黃藍閒輕鄉園團圓萬歲宮莊顏覺夢約會親兒"[i]]));
+  const toTrad = (x) => x.replace(/./g, (c) => S2T[c] || c);
   function filtered() {
-    const q = state.q.trim().toLowerCase();
+    const q = toTrad(state.q.trim().toLowerCase());
     let out = shops.filter((s) => {
       if (state.cats.size && !s.cats.some((c) => state.cats.has(c))) return false;
       if (state.area && s.area !== state.area) return false;
@@ -88,7 +91,11 @@
       if (state.open && !openStatus(s).open) return false;
       if (state.minRating && ratingNum(s) < state.minRating) return false;
       // 搜尋店名、地址，也搜熱門菜色和菜單分類（打「鬆餅」會找到熱門菜色有鬆餅的店）
-      if (q && !(s.name + s.addr + (s.menu_pop || []).join("") + (s.menu_cats || []).join("")).toLowerCase().includes(q)) return false;
+      if (state.day != null && !(s.open_hours[DAYS[state.day]] || []).length) return false;
+      if (q) {
+        const hay = (s.name + s.addr + s.area + (s.menu_pop || []).join("") + (s.menu_cats || []).join("")).toLowerCase();
+        if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+      }
       return true;
     });
     const sort = state.sort === "near" && !state.pos ? "rec" : state.sort;
@@ -191,7 +198,7 @@
   function searching() {
     // showAll：按了「看結果」（就算沒選條件，也要列出全部店家，使用者 2026-11-30）
     return !!(state.showAll || state.q.trim() || state.cats.size || state.area || state.budget || state.fit || state.feats.size
-      || state.open || state.favonly || state.hidevisited || state.minRating || state.cap);
+      || state.open || state.favonly || state.hidevisited || state.minRating || state.cap || state.day != null);
   }
   function filterCount() {
     return (state.area ? 1 : 0) + (state.budget ? 1 : 0) + (state.fit ? 1 : 0) + state.feats.size
@@ -201,7 +208,7 @@
   // 一句話搜尋（使用者 2026-11-28：「推薦我 50 家點心好吃的」這種提示詞，點一下或打進搜尋框就能找）。
   // 把句子裡看得懂的字換成條件；一個都看不懂、或看起來是在找店名菜名，就照字面搜尋。
   function parsePrompt(text) {
-    const t = text.replace(/\s+/g, "").toLowerCase();
+    const t = toTrad(text.replace(/\s+/g, "").toLowerCase());
     const set = { feats: [], cats: [] };
     let hit = 0;
     const m = (re) => re.test(t);
@@ -209,7 +216,10 @@
     const r = t.match(/(\d(?:\.\d)?)(?:顆)?星以上/) || t.match(/(\d\.\d)星/); if (r) { set.minRating = +r[1]; hit++; }
     if (m(/人氣|最多人|熱門|有名/)) { set.sort = "reviews"; hit++; }
     if (m(/附近|離我|最近的|旁邊/)) { set.sort = "near"; set.needPos = true; hit++; }
-    if (m(/現在|營業中|有開|開著/)) { set.open = true; hit++; }
+    // 星期幾（「週一有開的早午餐」）：依那天的營業時間篩，不是「現在營業中」
+    const dm = t.match(/(?:週|周|星期|禮拜)([一二三四五六日天])/);
+    if (dm) { set.day = "日一二三四五六".indexOf(dm[1] === "天" ? "日" : dm[1]); hit++; }
+    else if (m(/現在|營業中|有開|開著/)) { set.open = true; hit++; }
     if (m(/甜點|點心|蛋糕|下午茶點/)) { set.feats.push("甜點受好評"); hit++; }
     if (m(/咖啡好喝|咖啡好|咖啡受好評|好喝的咖啡/)) { set.feats.push("咖啡受好評"); hit++; }
     if (m(/帶狗|寵物|毛小孩|狗狗/)) { set.feats.push("可以帶狗"); hit++; }
@@ -219,7 +229,6 @@
     if (m(/素食|蔬食|吃素/)) { set.feats.push("有素食"); hit++; }
     if (m(/訂位/)) { set.feats.push("可訂位"); hit++; }
     if (m(/家庭|小孩|親子|帶小朋友|孩子/)) { set.fit = "家庭"; hit++; }
-    else if (m(/約會|情侶/)) { set.fit = "約會"; hit++; }
     else if (m(/一個人|獨自|自己去/)) { set.fit = "一個人"; hit++; }
     else if (m(/朋友|聚會|聚餐/)) { set.fit = "朋友聚會"; hit++; }
     const b = t.match(/(\d{3})(?:元|塊)?(?:以內|以下|內)/);
@@ -233,13 +242,14 @@
     if (m(/推薦|最好|評價高|好吃|好評/) && !set.sort) set.sort = "rec";
     // 要像一句話（有推薦、幾家、幾星、附近、適合…）才當成條件；只打「甜點」這種單字，照字面找菜色
     const sentence = m(/推薦|找|家|星|附近|適合|可以|有開|營業|以內|以下|平價|便宜|好吃|好喝|的店/);
-    return hit && sentence ? set : null;
+    // 認得兩個以上條件（例：「有素食的早午餐」＝素食＋早午餐、「大安區 甜點」＝地區＋甜點）也當成句子
+    return hit && (sentence || hit >= 2) ? set : null;
   }
   const PROMPTS = [
     "推薦我 50 家 4.5 星以上的店", "推薦我 50 家甜點好吃的", "推薦 30 家人氣最高的早午餐",
     "附近現在有開的咖啡廳", "適合帶小孩的店 4.5 星以上", "可以帶狗的咖啡廳",
     "平價早午餐 200 元以內", "可以用 Wi-Fi 工作的咖啡廳", "推薦 30 家咖啡好喝的店",
-    "有素食的早午餐", "羅東 4.5 星以上的早午餐", "礁溪適合約會的店",
+    "有素食的早午餐", "羅東 4.5 星以上的早午餐", "礁溪適合一個人的咖啡廳", "週日有開的早午餐",
   ];
 
   function render() {
@@ -280,6 +290,47 @@
         </div></div>
         ${sel ? detailHTML(s) : ""}</li>`;
     }).join("") + more;
+    // 找不到：說明套用了哪些條件，可以一個一個點掉（2026-12-01 手機模擬測試）
+    if (show && !list.length) {
+      const chips = activeConds().map(([k, label]) => `<button type="button" data-rm="${esc(k)}">${esc(label)} ✕</button>`).join("");
+      $("#list").innerHTML = `<li class="empty"><b>找不到符合的店</b>
+        ${chips ? `<div class="meta">目前的條件（點一下拿掉）：</div><div class="chips small">${chips}</div>` : ""}
+        <div class="meta">也可以試試：<button type="button" data-try="早午餐">早午餐</button><button type="button" data-try="咖啡廳">咖啡廳</button><button type="button" data-try="推薦我 50 家甜點好吃的">甜點好吃的</button></div></li>`;
+    }
+    // 條件換了（不是點了某家店）就把清單捲回最上面，不然會停在舊清單的位置，看起來像滑不動（2026-12-01）
+    const key = JSON.stringify([state.q, [...state.cats], state.area, state.budget, state.fit, [...state.feats], state.open,
+      state.favonly, state.hidevisited, state.minRating, state.cap, state.sort, state.day, state.showAll]);
+    if (key !== lastKey) { lastKey = key; $("#sheet .sheet-body").scrollTop = 0; }
+  }
+  let lastKey = "";
+  // 目前套用的條件：[鍵, 顯示文字]，給「找不到」時一個一個拿掉
+  function activeConds() {
+    const c = [];
+    if (state.q.trim()) c.push(["q", `搜尋「${state.q.trim()}」`]);
+    for (const x of state.cats) c.push(["cat:" + x, x]);
+    if (state.area) c.push(["area", state.area.slice(3)]);
+    if (state.budget) c.push(["budget", `每人 ${state.budget} 以下`]);
+    if (state.fit) c.push(["fit", `適合${state.fit}`]);
+    for (const x of state.feats) c.push(["feat:" + x, x]);
+    if (state.open) c.push(["open", "現在營業中"]);
+    if (state.day != null) c.push(["day", `週${DAYS[state.day]}有開`]);
+    if (state.minRating) c.push(["minRating", `${state.minRating} 星以上`]);
+    if (state.favonly) c.push(["favonly", "只看收藏"]);
+    if (state.hidevisited) c.push(["hidevisited", "隱藏去過的"]);
+    return c;
+  }
+  function removeCond(k) {
+    const [a, b] = k.split(":");
+    if (a === "q") { state.q = ""; $("#q").value = ""; }
+    else if (a === "cat") { state.cats.delete(b); document.querySelector(`#cats button[data-cat="${b}"]`)?.classList.remove("on"); }
+    else if (a === "feat") { state.feats.delete(b); document.querySelector(`#feats button[data-feat="${b}"]`)?.classList.remove("on"); }
+    else if (a === "day") state.day = null;
+    else if (a === "open") { state.open = false; $("#open").checked = false; }
+    else if (a === "favonly" || a === "hidevisited") { state[a] = false; $("#" + a).checked = false; }
+    else { state[a] = a === "minRating" || a === "budget" ? 0 : ""; const el = $("#" + a); if (el) el.value = ""; }
+    state.cap = 0;
+    if (!searching()) state.showAll = true; // 條件都拿掉了就列出全部，不要突然關掉清單
+    render();
   }
 
   // 地圖標記：縮小時只畫小圓點（畫在 canvas 上，幾百家也不卡）；放大到街道層級（zoom 15 以上）
@@ -367,6 +418,9 @@
       : { paddingTopLeft: [20, 120], paddingBottomRight: [20, innerHeight * 0.48], maxZoom: 16 });
   }
 
+  // 類別列捲到最右邊時拿掉淡出提示
+  const catsEnd = () => { const c = $("#cats"); c.classList.toggle("end", c.scrollLeft + c.clientWidth >= c.scrollWidth - 4); };
+  $("#cats").addEventListener("scroll", catsEnd, { passive: true }); addEventListener("resize", catsEnd); setTimeout(catsEnd, 0);
   $("#cats").addEventListener("click", (e) => {
     // 只處理類別按鈕；同一排的「營業中」「推薦 50 家」有自己的處理
     const b = e.target.closest("button[data-cat]"); if (!b) return;
@@ -393,12 +447,15 @@
   $("#list").addEventListener("click", (e) => {
     const act = e.target.closest("button[data-act]");
     if (act && act.dataset.act === "more") { state.limit += 60; render(); return; }
+    const rm = e.target.closest("button[data-rm]"); if (rm) { removeCond(rm.dataset.rm); return; }
+    const tr = e.target.closest("button[data-try]");
+    if (tr) { resetAll(); if (!runPrompt(tr.dataset.try)) { state.cats.add(tr.dataset.try); document.querySelector(`#cats button[data-cat="${tr.dataset.try}"]`)?.classList.add("on"); render(); } return; }
     if (act) {
       (act.dataset.act === "fav" ? favs : visited).toggle(act.closest("li").dataset.id);
       render(); return;
     }
     if (e.target.closest("a, summary, details")) return;
-    const li = e.target.closest("li"); if (li) select(li.dataset.id, false);
+    const li = e.target.closest("li[data-id]"); if (li) select(li.dataset.id, false);
   });
   // 底部分頁：搜尋（地圖）／設定（篩選、排序、說明）
   function showTab(t) {
@@ -413,7 +470,7 @@
   });
   function resetAll() {
     Object.assign(state, { area: "", budget: 0, fit: "", open: false, favonly: false, hidevisited: false, q: "", sel: null,
-      minRating: 0, cap: 0, preset: "", sort: "rec", showAll: false });
+      minRating: 0, cap: 0, preset: "", sort: "rec", showAll: false, day: null });
     state.cats.clear(); state.feats.clear();
     ["#area", "#budget", "#fit", "#minrating"].forEach((s) => ($(s).value = ""));
     ["#open", "#favonly", "#hidevisited"].forEach((s) => ($(s).checked = false));
@@ -436,6 +493,7 @@
     if (s.budget) { state.budget = s.budget; $("#budget").value = String(s.budget); }
     if (s.fit) { state.fit = s.fit; $("#fit").value = s.fit; }
     if (s.open) { state.open = true; $("#open").checked = true; }
+    if (s.day != null) state.day = s.day;
     for (const f of s.feats || []) {
       state.feats.add(f); document.querySelector(`#feats button[data-feat="${f}"]`)?.classList.add("on");
     }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>早午餐和下午茶go!</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="web/style.css?v=20261201a">
+<link rel="stylesheet" href="web/style.css?v=20261201b">
 </head>
 <body>
 <!-- 版面比照 Google 地圖 App（使用者 2026-11-28）：地圖佔滿畫面，上方浮著搜尋列和類別，
@@ -21,10 +21,10 @@
   <div id="suggest" class="hidden" aria-label="搜尋提示"></div>
   <div class="chips" id="cats">
     <button id="quickrec" type="button" title="推薦 50 家 4.5 星以上">⭐ 推薦 50 家</button>
+    <button id="quickopen" type="button" title="只看現在營業中的店">🟢 營業中</button>
     <button data-cat="早午餐" title="有正餐可以吃飽，通常也有飲料和甜點">🍳 早午餐</button>
     <button data-cat="咖啡廳" title="只有飲料和甜點點心">☕ 咖啡廳</button>
     <button data-cat="連鎖店" title="星巴克、路易莎、85度C 這類連鎖品牌">🏪 連鎖店</button>
-    <button id="quickopen" type="button" title="只看現在營業中的店">🟢 營業中</button>
   </div>
 </div>
 
@@ -66,7 +66,6 @@
         <option value="家庭">適合家庭</option>
         <option value="朋友聚會">適合朋友聚會</option>
         <option value="一個人">適合一個人</option>
-        <option value="約會">適合約會</option>
       </select>
     </div>
     <details id="featbox">
@@ -118,6 +117,6 @@
 </nav>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="web/app.js?v=20261201a"></script>
+<script src="web/app.js?v=20261201b"></script>
 </body>
 </html>
