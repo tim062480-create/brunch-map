@@ -474,10 +474,29 @@
   });
   // 清單上方的把手：點一下在一半高和全螢幕之間切換；✕ 關掉（清掉選的店和搜尋字）
   $("#sheetgrip").addEventListener("click", () => setSheet($("#sheet").classList.contains("full") ? "half" : "full"));
-  $("#sheetclose").addEventListener("click", () => {
+  // ✕：在搜尋結果裡點開了某家店 → 回到結果清單；否則關掉清單、清掉所有搜尋條件
+  // （2026-12-01 使用者回報：按「推薦 50 家」後 ✕ 關不掉，因為原本只清搜尋字，推薦條件還在）
+  function closeSheet() {
     if (state.sel && searching()) { state.sel = null; render(); return; }
-    state.sel = null; state.q = ""; state.showAll = false; $("#q").value = ""; setSheet("half"); render();
-  });
+    resetAll(); setSheet("half"); render();
+  }
+  $("#sheetclose").addEventListener("click", closeSheet);
+  // 手機上滑動清單（比照 Google 地圖 App）：往上滑展開到全螢幕；往下滑先縮成一半，再往下滑就關掉。
+  // 在上方把手那一列滑，或清單已經捲到最上面時往下滑才算，不會擋住清單本身的捲動。
+  let swipe = null;
+  $("#sheet").addEventListener("touchstart", (e) => {
+    const body = $("#sheet .sheet-body");
+    swipe = { y: e.touches[0].clientY, head: !body.contains(e.target), top: body.scrollTop <= 0 };
+  }, { passive: true });
+  $("#sheet").addEventListener("touchend", (e) => {
+    if (!swipe) return;
+    const dy = e.changedTouches[0].clientY - swipe.y, s = swipe;
+    swipe = null;
+    if (Math.abs(dy) < 50) return;
+    const full = $("#sheet").classList.contains("full");
+    if (dy < 0 && s.head) setSheet("full");
+    else if (dy > 0 && (s.head || s.top)) { if (full) setSheet("half"); else closeSheet(); }
+  }, { passive: true });
   $("#q").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     e.target.blur();
